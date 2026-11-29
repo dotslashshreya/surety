@@ -53,4 +53,7 @@ echo "Epoch, end time, share price: $(cast call "$HOOK" "epochInfo()(uint64,uint
 echo "Vault value (token1): $(cast call "$HOOK" "totalValue()(uint256)" --rpc-url "$RPC")"
 echo "Careful  bond, capital, excess, frozen: $(cast call "$HOOK" "curatorState(address)(uint256,uint256,int256,bool)" "$CAREFUL" --rpc-url "$RPC" | tr '\n' ' ')"
 echo "Reckless bond, capital, excess, frozen: $(cast call "$HOOK" "curatorState(address)(uint256,uint256,int256,bool)" "$RECKLESS" --rpc-url "$RPC" | tr '\n' ' ')"
+# The point the dashboard's demo Reset returns to.
+SNAPSHOT=$(cast rpc evm_snapshot --rpc-url "$RPC" | tr -d '"')
+python3 -c "import json,time; p='deployments/31337.json'; d=json.load(open(p)); d.update(snapshot='$SNAPSHOT', deployedAt=int(time.time())); json.dump(d, open(p,'w'), indent=2)"
 echo "Addresses are in deployments/31337.json"

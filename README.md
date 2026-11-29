@@ -37,7 +37,7 @@ snapshots/surety-gas.json   gas figures behind the table below
 src/demo/                   test tokens (mETH, mUSDC) and their capped faucet
 script/                     DeploySurety, RegisterCurator, local.sh
 bots/                       curator, market and keeper bots (TypeScript + viem); see "Bots" below
-frontend/                   the dashboard (Vite + React), currently on simulated data
+frontend/                   the dashboard (Vite + React + wagmi), live from the chain; see "Dashboard"
 audit/README.md             Slither results: what was fixed, and why the rest isn't a problem
 ```
 
@@ -49,13 +49,15 @@ B = V0·√(P1/P0) + L_b·(Δg0·P1 + Δg1) / 2^128,   L_b = V0 / (2·√P0)
 
 Δg0 and Δg1 are the changes in `feeGrowthGlobal` over the epoch. A full-range position's boundary ticks are never crossed, so its fee growth inside equals the change in the global figure. *We measure skill, not market direction.*
 
+Both marks are epoch-long averages, so a sudden price move is charged over two epochs: part in the epoch where it happens, and the rest in the next, even if the price is flat by then.
+
 Rounding always favours depositors: curator value rounds down and the benchmark rounds up. Deposits get shares rounded down, and withdrawals are paid in kind, rounded down.
 
 Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, not at the epoch-long mark. After a late trend the mark overvalues one token, and a one-sided deposit of it would otherwise dilute everyone else.
 
 ## Tests
 
-118 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
+121 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
 
 | Suite | What it shows |
 |---|---|
@@ -73,6 +75,7 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 | `SuretyInvariant.t.sol` | 7 invariants over 7,680 random actions per run (deposits, withdrawals, claims, swaps, time, range moves, settlements) |
 | `SuretyGas.t.sol` | The gas table below |
 | `Faucet.t.sol` | The test-token faucet's daily cap, and that only it can mint |
+| `SuretyDashboard.t.sol` | Pins the storage slots and library selectors the dashboard reads |
 
 **Attacks, each ending with the attacker no better off:**
 
@@ -117,7 +120,7 @@ anvil                # in one terminal: a local chain
 script/local.sh      # in another: deploy, register two curators, run the first settlement
 ```
 
-`script/local.sh` deploys Uniswap v4, the mETH/mUSDC test tokens and their faucet, and the hook at a mined address (its last 14 bits encode its permissions; the `SuretyMath` library is deployed and linked first). It then opens the pool at about 3,000 mUSDC per mETH, seeds about $200,000, registers a careful (wide range) and a reckless (narrow range) curator, fast-forwards past epoch 1 and settles. Addresses are written to `deployments/31337.json`. It uses Anvil's default test accounts, which exist only on a local chain.
+`script/local.sh` deploys Uniswap v4, the mETH/mUSDC test tokens and their faucet, and the hook at a mined address (its last 14 bits encode its permissions; the `SuretyMath` library is deployed and linked first). It then opens the pool at about 3,000 mUSDC per mETH, seeds about $200,000, registers a careful (wide range) and a reckless (narrow range) curator, fast-forwards past epoch 1 and settles. Addresses are written to `deployments/31337.json`. It uses Anvil's default test accounts, which exist only on a local chain. Then start the bots or the dashboard (both below).
 
 The faucet gives 1 mETH and 3,000 mUSDC per address per day, and only the faucet can mint, so the cap can't be bypassed from a block explorer.
 
@@ -147,13 +150,19 @@ On other chains the bots read the Foundry keystores `surety-deployer`, `surety-c
 
 ## Dashboard
 
-`frontend/` is the dashboard: one meter per curator showing how far it is behind its benchmark (breaker at 5%, bond used up at 10%), its bond beside it, an event log, and the depositor flow. Until it's wired to the chain it runs a simulation that follows the contract's rules, with demo controls for the price shock and the end of an epoch.
+`frontend/` shows the pool live from the chain: for each curator, how far it is behind its benchmark (breaker at 5%, bond used up at 10%) with its bond beside it, a price line with spot and the 5-minute average the breaker reads, a plain-language event log, and the depositor flow.
+
+- **The breaker's own maths.** The gauge is not a JavaScript re-implementation. The page calls the deployed `SuretyMath` library, the code the breaker runs, with each slice's fields read from the hook's storage. `test/SuretyDashboard.t.sol` pins those slots and the library's selectors, and `npm run test:live` checks on a local chain that the page's values match `curatorState` to the wei.
+- **Depositor flow:** connect (RainbowKit), switch network, get test ETH and test tokens, deposit, see when the deposit joins, settle the epoch yourself (it pays you the reward when there is one), claim, withdraw.
+- **Demo controls** (local chain only): a -15% price shock held while the 5-minute average catches up, end the epoch, a quiet epoch, and reset. They use Anvil's own accounts; the page holds no keys.
 
 ```bash
-cd frontend && npm install && npm run dev
+anvil                # terminal 1
+script/local.sh      # terminal 2
+cd frontend && npm install && npm run dev   # terminal 3: open http://localhost:5173, "Use a local test account"
 ```
 
-`npm test` runs its unit tests (the liquidity maths, the simulation, the depositor steps). CI runs them, plus the type-check and production build, on every push alongside the contract tests. On Windows machines where Application Control blocks unsigned native binaries, Rollup's WebAssembly build is used instead (see `overrides` in `frontend/package.json`).
+Production builds read Unichain Sepolia. Set `VITE_CHAIN_ID` or `VITE_RPC_URL` to change that, and `VITE_WALLETCONNECT_PROJECT_ID` to offer WalletConnect beside browser wallets. `npm test` runs the unit tests (storage decoding, what the screen shows, the depositor steps); CI runs them, the type-check and the production build on every push. On Windows machines where Application Control blocks unsigned native binaries, Rollup's WebAssembly build is used instead (see `overrides` in `frontend/package.json`).
 
 ## Build and test
 

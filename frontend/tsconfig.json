@@ -12,6 +12,8 @@
     "skipLibCheck": true,
     "noEmit": true,
     "isolatedModules": true,
+    // The bots' sources, shared with the dashboard, import each other with .ts extensions.
+    "allowImportingTsExtensions": true,
     "types": ["vite/client"]
   },
   "include": ["src"]

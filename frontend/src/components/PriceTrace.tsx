@@ -1,13 +1,12 @@
 import { usd } from "../model/format";
-import { priceSeries } from "../model/priceSeries";
-import type { Sim } from "../model/types";
+import type { PoolView } from "../model/view";
 
 const W = 200;
 const H = 40;
 
-/** Spot and the 5-minute average the breaker reads, over the last 30 simulated minutes. */
-export function PriceTrace({ sim }: { sim: Sim }) {
-  const series = priceSeries(sim, 1800, 90);
+/** Spot and the 5-minute average the breaker reads, over the last 30 minutes. */
+export function PriceTrace({ view }: { view: PoolView }) {
+  const { series } = view;
   const values = series.flatMap((p) => [p.spot, p.avg]);
   const lo = Math.min(...values);
   const hi = Math.max(...values);
@@ -20,7 +19,6 @@ export function PriceTrace({ sim }: { sim: Sim }) {
   const y = (p: number) => H - ((p - yMin) / (yMax - yMin)) * H;
   const path = (key: "spot" | "avg") =>
     series.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.t).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
-  const avgNow = series[series.length - 1].avg;
 
   return (
     <span className="trace">
@@ -29,14 +27,14 @@ export function PriceTrace({ sim }: { sim: Sim }) {
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Price ${usd(sim.price)}; 5-minute average ${usd(avgNow)}.`}
+        aria-label={`Price ${usd(view.price)}; 5-minute average ${usd(view.average)}.`}
       >
         <path className="trace-avg" d={path("avg")} />
         <path className="trace-spot" d={path("spot")} />
       </svg>
       <span className="trace-legend" aria-hidden="true">
         <span className="key key--spot">Price</span>
-        <span className="key key--avg">5-minute average {usd(avgNow)}</span>
+        <span className="key key--avg">5-minute average {usd(view.average)}</span>
       </span>
     </span>
   );

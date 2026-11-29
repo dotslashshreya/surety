@@ -14,6 +14,7 @@ import {HookMiner} from "@uniswap/v4-periphery/src/utils/HookMiner.sol";
 import {Deployers} from "../test/utils/Deployers.sol";
 import {SuretyHook} from "../src/SuretyHook.sol";
 import {Faucet} from "../src/demo/Faucet.sol";
+import {SuretyMath} from "../src/libraries/SuretyMath.sol";
 
 /// @notice Deploys the Surety demo: tokens and faucet, the hook at a mined address, the mETH/mUSDC pool at about
 ///         3,000, a seed deposit, and bond money for the two curators. Writes every address to
@@ -130,6 +131,7 @@ contract DeploySurety is Script, Deployers {
         vm.serializeAddress(o, "meth", address(faucet.meth()));
         vm.serializeAddress(o, "musdc", address(faucet.musdc()));
         vm.serializeAddress(o, "shares", address(hook.shares()));
+        vm.serializeAddress(o, "suretyMath", address(SuretyMath)); // the linked library: the dashboard calls it
         vm.serializeAddress(o, "deployer", deployer);
         vm.serializeAddress(o, "careful", careful);
         vm.serializeAddress(o, "reckless", reckless);

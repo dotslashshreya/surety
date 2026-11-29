@@ -9,7 +9,12 @@ export default defineConfig({
     foundry({
       project: "..",
       forge: { build: false, clean: false, rebuild: false },
-      include: ["SuretyHook.sol/SuretyHook.json", "Faucet.sol/Faucet.json", "MockToken.sol/MockToken.json"],
+      include: [
+        "SuretyHook.sol/SuretyHook.json",
+        "SuretyShares.sol/SuretyShares.json",
+        "Faucet.sol/Faucet.json",
+        "MockToken.sol/MockToken.json",
+      ],
     }),
   ],
 });

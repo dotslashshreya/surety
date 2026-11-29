@@ -1,14 +1,15 @@
 import { clock } from "../model/format";
-import type { Sim } from "../model/types";
+import type { PoolView } from "../model/view";
 
-export function EventLog({ sim }: { sim: Sim }) {
+export function EventLog({ view }: { view: PoolView }) {
   return (
     <section className="log" aria-labelledby="log-title">
       <h2 id="log-title">What happened</h2>
+      {view.feed.length === 0 && <p className="muted">Nothing yet: the first epoch is still running.</p>}
       <ol className="log-list" aria-live="polite">
-        {sim.events.slice(0, 14).map((e) => (
-          <li key={e.id} className={`log-item log-item--${e.tone}`}>
-            <time className="log-time">{clock(sim.startMs, e.t)}</time>
+        {view.feed.slice(0, 14).map((e) => (
+          <li key={e.key} className={`log-item log-item--${e.tone}`}>
+            <time className="log-time">{clock(e.time)}</time>
             <p className="log-text">{e.text}</p>
           </li>
         ))}

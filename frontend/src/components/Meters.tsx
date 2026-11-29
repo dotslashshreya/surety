@@ -1,13 +1,14 @@
-import { PARAMS } from "../model/engine";
-import { pct, usd } from "../model/format";
+import { amount, pct, usd } from "../model/format";
+import { BREAKER, type CuratorView } from "../model/view";
 import { useCountTo } from "./useCountTo";
 
 const SCALE = 0.12; // the meter reads 0–12% behind
 
 /** How far a curator is behind its benchmark, with the breaker (5%) and bond-used-up (10%) lines. */
-export function BehindMeter({ behind, frozen, idle }: { behind: number; frozen: boolean; idle: boolean }) {
-  const fill = Math.min(behind, SCALE) / SCALE;
-  const tone = frozen ? "frozen" : behind >= PARAMS.breaker * 0.6 ? "warning" : "steady";
+export function BehindMeter({ behind, frozen }: { behind: number | null; frozen: boolean }) {
+  const value = behind ?? 0;
+  const fill = Math.min(value, SCALE) / SCALE;
+  const tone = frozen ? "frozen" : value >= BREAKER * 0.6 ? "warning" : "steady";
   const at = (f: number) => `${(f / SCALE) * 100}%`;
   return (
     <figure className="meter-wrap">
@@ -17,19 +18,21 @@ export function BehindMeter({ behind, frozen, idle }: { behind: number; frozen: 
         aria-label="Behind its benchmark"
         aria-valuemin={0}
         aria-valuemax={SCALE * 100}
-        aria-valuenow={Number((behind * 100).toFixed(1))}
-        aria-valuetext={`${pct(behind)} behind its benchmark. The breaker trips at 5%.`}
+        aria-valuenow={Number((value * 100).toFixed(1))}
+        aria-valuetext={
+          behind === null ? "Not managing a slice." : `${pct(value)} behind its benchmark. The breaker trips at 5%.`
+        }
       >
         <div className="meter-fill" style={{ height: `${fill * 100}%` }} />
-        <div className="meter-line meter-line--breaker" style={{ bottom: at(PARAMS.breaker) }} />
+        <div className="meter-line meter-line--breaker" style={{ bottom: at(BREAKER) }} />
         <div className="meter-line meter-line--bond" style={{ bottom: at(0.1) }} />
       </div>
       <div className="meter-scale" aria-hidden="true">
         <span style={{ bottom: at(0.1) }}>Bond used up</span>
-        <span style={{ bottom: at(PARAMS.breaker) }}>Breaker</span>
+        <span style={{ bottom: at(BREAKER) }}>Breaker</span>
       </div>
       <figcaption className="reading">
-        <span className="reading-value">{idle ? "–" : pct(behind)}</span>
+        <span className="reading-value">{behind === null ? "–" : pct(behind)}</span>
         <span className="reading-label">behind benchmark</span>
       </figcaption>
     </figure>
@@ -37,12 +40,12 @@ export function BehindMeter({ behind, frozen, idle }: { behind: number; frozen: 
 }
 
 /** The bond left, against the bond posted. The last slash shows as a red band above it. */
-export function BondMeter({ bond, bondStart, lastSlash }: { bond: number; bondStart: number; lastSlash: number }) {
-  const left = bondStart > 0 ? bond / bondStart : 0;
-  const slashed = bondStart > 0 ? Math.min(lastSlash, bondStart - bond) / bondStart : 0;
-  // The slash: the number counts down with the bar instead of jumping, in red while it drops.
-  const [shown, moving] = useCountTo(bond);
-  const dropping = moving && shown > bond;
+export function BondMeter({ curator: c }: { curator: CuratorView }) {
+  const left = c.bondStart > 0 ? c.bond / c.bondStart : 0;
+  const slashed = c.bondStart > 0 ? Math.min(c.lastSlash, c.bondStart - c.bond) / c.bondStart : 0;
+  // Counts in the bond's own token, so only a slash moves it down, never a price change.
+  const [shown, moving] = useCountTo(c.bond);
+  const dropping = moving && shown > c.bond;
   return (
     <figure className="meter-wrap">
       <div
@@ -50,9 +53,9 @@ export function BondMeter({ bond, bondStart, lastSlash }: { bond: number; bondSt
         role="meter"
         aria-label="Bond left"
         aria-valuemin={0}
-        aria-valuemax={bondStart}
-        aria-valuenow={Math.round(bond)}
-        aria-valuetext={`${usd(bond)} of ${usd(bondStart)} bond left`}
+        aria-valuemax={c.bondStart}
+        aria-valuenow={c.bond}
+        aria-valuetext={`${amount(c.bond)} of ${amount(c.bondStart)} ${c.bondSymbol} bond left`}
       >
         <div className="meter-fill" style={{ height: `${left * 100}%` }} />
         {slashed > 0 && (
@@ -60,8 +63,10 @@ export function BondMeter({ bond, bondStart, lastSlash }: { bond: number; bondSt
         )}
       </div>
       <figcaption className="reading">
-        <span className={`reading-value${dropping ? " reading-value--dropping" : ""}`}>{usd(shown)}</span>
-        <span className="reading-label">bond of {usd(bondStart)}</span>
+        <span className={`reading-value${dropping ? " reading-value--dropping" : ""}`}>{usd(shown * c.unitUsd)}</span>
+        <span className="reading-label">
+          bond: {amount(Number(shown.toFixed(2)))} of {amount(Number(c.bondStart.toFixed(2)))} {c.bondSymbol}
+        </span>
       </figcaption>
     </figure>
   );

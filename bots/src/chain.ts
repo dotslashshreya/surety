@@ -39,6 +39,7 @@ export interface Deployment {
   meth: Address;
   musdc: Address;
   shares: Address;
+  suretyMath: Address;
   deployer: Address;
   careful: Address;
   reckless: Address;

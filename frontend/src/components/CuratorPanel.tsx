@@ -1,56 +1,44 @@
-import { anchorValue, curatorValue, liveShortfall, nav } from "../model/engine";
 import { pct, usd } from "../model/format";
-import type { Curator, Sim } from "../model/types";
+import type { CuratorView, PoolView } from "../model/view";
 import { BehindMeter, BondMeter } from "./Meters";
 
-function statusText(c: Curator): string {
-  if (c.status === "frozen") return "Frozen until the epoch ends";
-  if (c.status === "rearm") return c.pendingRange ? "Rejoins at the next settlement" : "Waiting for a new range";
-  return "Live";
-}
-
-function lastEpoch(c: Curator): string | null {
-  if (c.lastSlash > 0) return `Slashed ${usd(c.lastSlash)} last epoch`;
-  if (c.lastFee > 0) return `Earned a ${usd(c.lastFee)} fee last epoch`;
+function lastEpoch(c: CuratorView): string | null {
+  if (c.lastSlash > 0) return `Slashed ${usd(c.lastSlashUsd)} last epoch`;
+  if (c.lastFeeUsd > 0) return `Earned a ${usd(c.lastFeeUsd)} fee last epoch`;
   return null;
 }
 
-function Bay({ sim, c, total }: { sim: Sim; c: Curator; total: number }) {
-  const value = curatorValue(c, sim.price);
-  const behind = c.status === "rearm" ? 0 : liveShortfall(sim, c);
-  const range = c.pendingRange ?? { lo: c.lo, hi: c.hi };
+function Bay({ c }: { c: CuratorView }) {
   const note = lastEpoch(c);
   return (
-    <article className={`bay bay--${c.status}`} aria-labelledby={`bay-${c.id}`}>
+    <article className={`bay bay--${c.status}`} aria-labelledby={`bay-${c.key}`}>
       <header className="bay-head">
-        <h3 id={`bay-${c.id}`} className="bay-name">
+        <h3 id={`bay-${c.key}`} className="bay-name">
           {c.name}
         </h3>
         <p className="bay-strategy">{c.strategy}</p>
-        <p className={`status status--${c.status}`}>{statusText(c)}</p>
+        <p className={`status status--${c.status}`}>{c.statusText}</p>
       </header>
       <div className="meters">
-        <BehindMeter behind={behind} frozen={c.status === "frozen"} idle={c.status === "rearm"} />
-        <BondMeter bond={c.bond} bondStart={c.bondStart} lastSlash={c.lastSlash} />
+        <BehindMeter behind={c.behind} frozen={c.status === "frozen"} />
+        <BondMeter curator={c} />
       </div>
       <dl className="facts">
         <div>
           <dt>Manages</dt>
           <dd>
-            {value < 1 ? (
+            {c.valueUsd < 1 ? (
               <span className="muted">Nothing yet</span>
             ) : (
               <>
-                {usd(value)} <span className="muted">({pct(total > 0 ? value / total : 0, 0)} of the vault)</span>
+                {usd(c.valueUsd)} <span className="muted">({pct(c.share, 0)} of the vault)</span>
               </>
             )}
           </dd>
         </div>
         <div>
           <dt>Range</dt>
-          <dd>
-            {usd(range.lo)} to {usd(range.hi)}
-          </dd>
+          <dd>{c.range ? `${usd(c.range.lo)} to ${usd(c.range.hi)}` : <span className="muted">None yet</span>}</dd>
         </div>
         {note && (
           <div>
@@ -63,9 +51,7 @@ function Bay({ sim, c, total }: { sim: Sim; c: Curator; total: number }) {
   );
 }
 
-export function CuratorPanel({ sim }: { sim: Sim }) {
-  const total = nav(sim);
-  const anchor = anchorValue(sim, sim.price);
+export function CuratorPanel({ view }: { view: PoolView }) {
   return (
     <section className="instrument" aria-labelledby="curators-title">
       <header className="instrument-head">
@@ -76,13 +62,14 @@ export function CuratorPanel({ sim }: { sim: Sim }) {
         </p>
       </header>
       <div className="bays">
-        {sim.curators.map((c) => (
-          <Bay key={c.id} sim={sim} c={c} total={total} />
+        {view.curators.length === 0 && <p className="muted">No curators have registered yet.</p>}
+        {view.curators.map((c) => (
+          <Bay key={c.key} c={c} />
         ))}
       </div>
       <p className="anchor-strip">
-        <strong>Full-range anchor:</strong> {usd(anchor)}, {pct(total > 0 ? anchor / total : 0, 0)} of the vault. It is
-        never frozen, so the pool always has liquidity.
+        <strong>Full-range anchor:</strong> {usd(view.anchorUsd)}, {pct(view.anchorShare, 0)} of the vault. It is never
+        frozen, so the pool always has liquidity.
       </p>
     </section>
   );

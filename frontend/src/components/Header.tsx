@@ -1,48 +1,47 @@
-import { epochEnded, nav, sharePrice } from "../model/engine";
-import { clock, countdown, usd } from "../model/format";
-import type { Sim } from "../model/types";
+import { chain, isLocal } from "../chain/config";
+import { clock, countdown, usd, usdCents } from "../model/format";
+import type { PoolView } from "../model/view";
 import { PriceTrace } from "./PriceTrace";
 
-export function Header({ sim, speed }: { sim: Sim; speed: number }) {
-  const end = sim.epoch.start + sim.epoch.length;
-  const ended = epochEnded(sim) || sim.scored;
+export function Header({ view, now }: { view: PoolView; now: number }) {
   return (
     <header className="masthead">
       <div className="brand">
         <p className="wordmark">Surety</p>
         <p className="pitch">The first LP manager who pays you back when they lose.</p>
+        <p className="network">{chain.name}</p>
       </div>
       <dl className="readouts">
         <div className="price-readout">
           <dt>mETH price</dt>
           <dd>
-            {usd(sim.price)}
-            <PriceTrace sim={sim} />
+            {usd(view.price)}
+            <PriceTrace view={view} />
           </dd>
         </div>
         <div>
-          <dt>Epoch {sim.scored ? sim.epoch.id - 1 : sim.epoch.id}</dt>
+          <dt>Epoch {view.reallocPending ? view.epochId - 1 : view.epochId}</dt>
           <dd>
-            {ended ? (
-              <>Ended, settling</>
+            {view.ended || view.reallocPending ? (
+              <>Ended, waiting to be settled</>
             ) : (
               <>
-                Ends {clock(sim.startMs, end)} <span className="muted">in {countdown(end - sim.t)}</span>
+                Ends {clock(view.epochEnd)} <span className="muted">in {countdown(view.epochEnd - now)}</span>
               </>
             )}
           </dd>
         </div>
         <div>
           <dt>Share price</dt>
-          <dd>${sharePrice(sim).toFixed(4)}</dd>
+          <dd>{usdCents(view.sharePriceUsd)}</dd>
         </div>
         <div>
           <dt>In the vault</dt>
-          <dd>{usd(nav(sim))}</dd>
+          <dd>{usd(view.vaultUsd)}</dd>
         </div>
       </dl>
       <p className="preview-note">
-        Preview with simulated data, running at {speed}× speed. The live version reads the pool on Unichain Sepolia.
+        Live from {isLocal ? "a local Anvil chain" : "Unichain Sepolia"}. The tokens are test tokens with no value.
       </p>
     </header>
   );

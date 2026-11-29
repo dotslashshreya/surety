@@ -16,9 +16,9 @@ export function amount(n: number): string {
   return num.format(n);
 }
 
-/** Wall-clock time for a simulation second, e.g. "14:32". */
-export function clock(startMs: number, t: number): string {
-  return new Date(startMs + t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+/** Wall-clock time for a chain timestamp, e.g. "14:32". */
+export function clock(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Seconds as "12:03" or "1:02:03". */
@@ -29,4 +29,9 @@ export function countdown(seconds: number): string {
   const r = s % 60;
   const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
   return `${h > 0 ? `${h}:` : ""}${mm}:${String(r).padStart(2, "0")}`;
+}
+
+/** Always with cents, for prices where small changes matter. */
+export function usdCents(n: number): string {
+  return usd2.format(n);
 }
