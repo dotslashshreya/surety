@@ -1,0 +1,32 @@
+{
+  "name": "surety-bots",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "careful": "node src/cli.ts careful",
+    "reckless": "node src/cli.ts reckless",
+    "keeper": "node src/cli.ts keeper",
+    "market": "node src/cli.ts market",
+    "shock": "node src/cli.ts shock",
+    "scenario": "node test/scenario.ts",
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "generate": "wagmi generate"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.0.0"
+  },
+  "dependencies": {
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@wagmi/cli": "^2.10.1",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

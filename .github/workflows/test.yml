@@ -26,6 +26,19 @@ jobs:
           forge build --sizes
         id: build
 
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The bots' ABIs are generated from this build: fail if a contract changed and they weren't regenerated.
+      - name: Check generated ABIs
+        working-directory: bots
+        run: |
+          npm ci
+          npm run generate
+          git diff --exit-code src/generated.ts
+
       - name: Test
         run: |
           forge test -vvv
@@ -57,3 +70,29 @@ jobs:
       # Type-checks with tsc, then builds the production bundle.
       - name: Build
         run: npm run build
+
+  bots:
+    name: Bots
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bots
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bots/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      # Unit tests: every bot decision, the price and range maths, the keystore reader.
+      - name: Test
+        run: npm test

@@ -36,6 +36,7 @@ test/                       see "Tests" below
 snapshots/surety-gas.json   gas figures behind the table below
 src/demo/                   test tokens (mETH, mUSDC) and their capped faucet
 script/                     DeploySurety, RegisterCurator, local.sh
+bots/                       curator, market and keeper bots (TypeScript + viem); see "Bots" below
 frontend/                   the dashboard (Vite + React), currently on simulated data
 audit/README.md             Slither results: what was fixed, and why the rest isn't a problem
 ```
@@ -54,7 +55,7 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 
 ## Tests
 
-112 tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of `src/`:
+117 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
 
 | Suite | What it shows |
 |---|---|
@@ -71,6 +72,7 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 | `SuretyBoundaries.t.sol` | The TWAP ring wrapping inside the hook, one second before epoch end, guardrail limits (centre distance, usable ticks, exact minimum width), the rebalance counter reset, the settle-reward cap, a one-token reserve |
 | `SuretyInvariant.t.sol` | 7 invariants over 7,680 random actions per run (deposits, withdrawals, claims, swaps, time, range moves, settlements) |
 | `SuretyGas.t.sol` | The gas table below |
+| `Faucet.t.sol` | The test-token faucet's daily cap, and that only it can mint |
 
 **Attacks, each ending with the attacker no better off:**
 
@@ -118,6 +120,30 @@ script/local.sh      # in another: deploy, register two curators, run the first 
 `script/local.sh` deploys Uniswap v4, the mETH/mUSDC test tokens and their faucet, and the hook at a mined address (its last 14 bits encode its permissions; the `SuretyMath` library is deployed and linked first). It then opens the pool at about 3,000 mUSDC per mETH, seeds about $200,000, registers a careful (wide range) and a reckless (narrow range) curator, fast-forwards past epoch 1 and settles. Addresses are written to `deployments/31337.json`. It uses Anvil's default test accounts, which exist only on a local chain.
 
 The faucet gives 1 mETH and 3,000 mUSDC per address per day, and only the faucet can mint, so the cap can't be bypassed from a block explorer.
+
+## Bots
+
+`bots/` holds the demo's actors, in TypeScript on viem. Each curator bot moves only its own slice, under its own key.
+
+| Bot | What it does |
+|---|---|
+| `careful` | Wide range (±3,000 ticks), re-centred when the 5-minute TWAP drifts past 40% of the half-width; re-arms after a freeze |
+| `reckless` | Narrowest range allowed (±300 ticks), never rebalanced mid-epoch: deliberately bad and predictable. Sets a new range once after each settlement |
+| `market` | Random swaps for volume. It leans back towards its starting price, and adopts a big move made by someone else rather than trading it away |
+| `keeper` | Calls `settle()` when an epoch is due |
+| `shock` | One scripted price move (default -15%) |
+
+With the local chain from above, and Node 22.18 or newer:
+
+```bash
+cd bots && npm install
+npm run careful      # each in its own terminal: careful, reckless, keeper, market
+npm run shock -- --pct -15
+```
+
+A local chain's clock only advances when a block is mined, so keep `market` running alongside `keeper`. `npm run scenario` (on a fresh `anvil` after `script/local.sh`) plays the whole story with assertions: shock, freeze, slash, re-arm. `npm test` runs the unit tests.
+
+On other chains the bots read the Foundry keystores `surety-deployer`, `surety-careful`, `surety-reckless` and `surety-keeper` and ask for each password; keys are decrypted in memory only. Set `RPC_URL`, and `SURETY_KEYSTORE_DIR` if the keystores aren't in `~/.foundry/keystores`. ABIs come from the Foundry build (`npm run generate`), and CI fails if they're out of date.
 
 ## Dashboard
 
