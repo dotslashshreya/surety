@@ -2,9 +2,13 @@
 pragma solidity ^0.8.26;
 
 import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
+import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {PoolDonateTest} from "@uniswap/v4-core/src/test/PoolDonateTest.sol";
+import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
+import {BaseHook} from "@openzeppelin/uniswap-hooks/src/base/BaseHook.sol";
 
 import {SuretyBase} from "./utils/SuretyBase.sol";
 import {SuretyHook} from "../src/SuretyHook.sol";
@@ -49,7 +53,7 @@ contract SuretyAttacksTest is SuretyBase {
 
     /// The ERC-4626 inflation attack. An attacker shrinks the share supply to one share, then donates to the pool,
     /// which raises the value of that share. The next deposit's shares round down, ideally to zero, and the attacker
-    /// redeems the victim's money. The hook is the pool's only LP, so a donation lands in the vault.
+    /// redeems the victim's money. The pool refuses donations, and the dead shares stay as a second line.
     function test_inflation_donationCannotStealDeposit() public {
         _register(careful, 20 ether, -6000, 6000);
         PoolDonateTest donor = new PoolDonateTest(poolManager);
@@ -72,11 +76,13 @@ contract SuretyAttacksTest is SuretyBase {
         vm.prank(bob);
         hook.claim(2);
         assertEq(shares.balanceOf(bob), 1, "the attacker holds a single share");
+        assertEq(shares.totalSupply(), 1 + 1e6, "but the dead shares keep the supply up");
         assertGt(poolManager.getLiquidity(poolId), 0, "precondition: donate needs liquidity in range");
 
         uint256 batch = hook.openBatch();
         _deposit(alice, 100 ether, 100 ether);
         vm.prank(bob);
+        vm.expectRevert(_hookError(IHooks.beforeDonate.selector, BaseHook.HookNotImplemented.selector));
         donor.donate(poolKey, 1_000 ether, 1_000 ether, Constants.ZERO_BYTES);
         _roll();
         vm.prank(alice);
@@ -103,6 +109,57 @@ contract SuretyAttacksTest is SuretyBase {
             "the attacker gets back no more than it put in"
         );
         _assertClaimsMatch();
+    }
+
+    // ---------------------------------------------------------------- trading in a thin pool
+
+    /// With every curator's range out of the price, only the anchor is in range, so one swap fee raises the pool's fee
+    /// growth a lot. Before the benchmark guard, wash trading there added nine times its fees to the curators'
+    /// slashes, which go to depositors: profitable for anyone holding more than about 6% of the vault.
+    function test_washTradingInThinPool_addsLessThanItCosts() public {
+        _washBetween(-3000, -360);
+    }
+
+    /// The same with swaps that start just inside a range and cross into the thin part: about seven times before.
+    function test_washTradingAcrossARangeEdge_addsLessThanItCosts() public {
+        _washBetween(-299, -3000);
+    }
+
+    /// The price sits just below both narrow ranges. An attacker trades back and forth between two prices, returns to
+    /// where it started, and the epoch ends.
+    function _washBetween(int24 a, int24 b) internal {
+        _deposit(alice, 100 ether, 100 ether);
+        _register(careful, 20 ether, -300, 300);
+        _register(reckless, 20 ether, -300, 300);
+        _roll();
+        PoolSwapTest swapper = _priceLimitSwapper();
+        vm.warp(vm.getBlockTimestamp() + 60);
+        _swapTo(swapper, -360);
+        _hold(6 minutes);
+
+        uint256 snap = vm.snapshotState();
+        uint256 quiet = _slashedAtRoll();
+        vm.revertToState(snap);
+
+        uint160 px = TickMath.getSqrtPriceAtTick(-360);
+        uint256 before = _wealth(address(this), px);
+        for (uint256 i; i < 15; i++) {
+            _swapTo(swapper, a);
+            _swapTo(swapper, b);
+        }
+        _swapTo(swapper, -360);
+        uint256 spent = before - _wealth(address(this), px);
+        uint256 attacked = _slashedAtRoll();
+
+        assertGt(attacked, quiet, "the fees still count, capped");
+        assertLt(attacked - quiet, spent, "the extra slash is less than what the attacker spent to cause it");
+        _assertClaimsMatch();
+    }
+
+    function _slashedAtRoll() internal returns (uint256) {
+        uint256 bonds = hook.curatorAt(0).bond + hook.curatorAt(1).bond;
+        _roll();
+        return bonds - hook.curatorAt(0).bond - hook.curatorAt(1).bond;
     }
 
     // ---------------------------------------------------------------- deposit timing

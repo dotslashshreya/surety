@@ -1,9 +1,9 @@
 {
-  "settle_enforceAndReallocate": "591399",
-  "swap_breakerCheckSkipped": "150613",
-  "swap_breakerFullCheck_noTrip": "290394",
-  "swap_breakerGateSkips": "176940",
+  "settle_enforceAndReallocate": "604213",
+  "swap_breakerCheckSkipped": "161771",
+  "swap_breakerFullCheck_noTrip": "304632",
+  "swap_breakerGateSkips": "188098",
   "swap_noHook_baseline": "121167",
-  "swap_runsEpochEnforcement": "571279",
-  "swap_tripsBreaker": "437498"
+  "swap_runsEpochEnforcement": "587608",
+  "swap_tripsBreaker": "451736"
 }

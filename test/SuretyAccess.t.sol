@@ -9,6 +9,7 @@ import {SwapParams, ModifyLiquidityParams} from "@uniswap/v4-core/src/interfaces
 import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {PoolModifyLiquidityTest} from "@uniswap/v4-core/src/test/PoolModifyLiquidityTest.sol";
+import {PoolDonateTest} from "@uniswap/v4-core/src/test/PoolDonateTest.sol";
 import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
 import {BaseHook} from "@openzeppelin/uniswap-hooks/src/base/BaseHook.sol";
 import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
@@ -105,7 +106,7 @@ contract SuretyAccessTest is SuretyBase {
         address flags = address(
             uint160(
                 Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
-                    | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG
+                    | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.BEFORE_DONATE_FLAG
             ) ^ (0x5555 << 144)
         );
         deployCodeTo("SuretyHookHarness.sol:SuretyHookHarness", abi.encode(poolManager, defaultConfig()), flags);
@@ -146,6 +147,17 @@ contract SuretyAccessTest is SuretyBase {
         vm.prank(careful);
         vm.expectRevert(SuretyHook.SpotDeviation.selector);
         hook.setRange(-1200, 1200);
+    }
+
+    /// The vault is the pool's only LP, so a donation is never needed, and it would raise fee growth with no swap for
+    /// the benchmark guard to see. The pool refuses it.
+    function test_donate_reverts() public {
+        _bootstrap();
+        PoolDonateTest donor = new PoolDonateTest(poolManager);
+        token0.approve(address(donor), type(uint256).max);
+        token1.approve(address(donor), type(uint256).max);
+        vm.expectRevert(_hookError(IHooks.beforeDonate.selector, BaseHook.HookNotImplemented.selector));
+        donor.donate(poolKey, 1 ether, 1 ether, Constants.ZERO_BYTES);
     }
 
     // ---------------------------------------------------------------- double claims

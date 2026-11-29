@@ -110,7 +110,7 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
     // Constants and storage
     // ------------------------------------------------------------------
 
-    uint8 public constant MAX_CURATORS = 3;
+    uint8 internal constant MAX_CURATORS = 3;
     uint8 internal constant NONE = type(uint8).max;
     uint256 internal constant BPS = 10_000;
     /// @dev Shares minted to a dead address with the first deposit, so the supply can never be shrunk far enough for a
@@ -129,7 +129,7 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
     SuretyShares public immutable shares;
 
     PoolKey public poolKey;
-    bool public poolBound;
+    bool internal poolBound;
 
     TwapLib.State internal twap;
 
@@ -146,8 +146,8 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
     bool public reallocPending;
     uint8 internal shiftFrom = NONE;
     uint8 internal shiftTo = NONE;
-    uint32 public lastBreakerCheck; // last time the 12 s throttle let a swap look at the breaker
-    uint32 public lastFullCheck; // last time every slice was actually valued
+    uint32 internal lastBreakerCheck; // last time the 12 s throttle let a swap look at the breaker
+    uint32 internal lastFullCheck; // last time every slice was actually valued
     int24 internal lastCheckedTick; // the TWAP tick that full check used
 
     // Vault balances (ERC-6909 claims held by the hook)
@@ -160,9 +160,11 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
 
     // Queues
     uint256 public openBatch = 1;
-    uint256 public closedBatch; // 0 = none waiting
+    uint256 internal closedBatch; // 0 = none waiting
     mapping(uint256 => Batch) internal batches;
     mapping(uint256 => mapping(address => Request)) public requests;
+
+    SuretyMath.BenchGuard internal guard; // declared last so earlier storage slots don't move
 
     // ------------------------------------------------------------------
     // Events and errors
@@ -221,7 +223,9 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
             afterRemoveLiquidity: false,
             beforeSwap: true,
             afterSwap: true,
-            beforeDonate: false,
+            // Donations are refused (BaseHook's default reverts). The vault is the only LP, and a donation would raise
+            // fee growth with no swap for the benchmark guard to see.
+            beforeDonate: true,
             afterDonate: false,
             beforeSwapReturnDelta: false,
             afterSwapReturnDelta: false,
@@ -268,22 +272,27 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
         revert LiquidityOnlyThroughVault();
     }
 
-    function _beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+    function _beforeSwap(address, PoolKey calldata, SwapParams calldata params, bytes calldata)
         internal
         override
         returns (bytes4, BeforeSwapDelta, uint24)
     {
         _enforceIfDue();
+        SuretyMath.noteFeeGrowth(poolManager, _poolId(), params.zeroForOne);
         return (BaseHook.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
     }
 
-    function _afterSwap(address, PoolKey calldata, SwapParams calldata, BalanceDelta, bytes calldata)
-        internal
-        override
-        returns (bytes4, int128)
-    {
+    function _afterSwap(
+        address,
+        PoolKey calldata,
+        SwapParams calldata params,
+        BalanceDelta delta,
+        bytes calldata
+    ) internal override returns (bytes4, int128) {
         (, int24 tick,,) = poolManager.getSlot0(_poolId());
         twap.update(tick);
+        // Before the breaker, so it scores against guarded growth too. noteFeeGrowth took the reading before the swap.
+        SuretyMath.capFeeGrowth(guard, poolManager, _poolId(), params.zeroForOne, delta, poolKey.fee);
         // Two cheap filters before the expensive valuation:
         // 1. Throttle: at most once per breakerInterval (the short TWAP barely moves within a few seconds).
         // 2. Gate: only if spot has moved away from the TWAP the last full check used, or that check is old. After a
@@ -312,7 +321,7 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
         lastCheckedTick = twapTick_;
         lastFullCheck = uint32(block.timestamp);
         uint160 sqrtNow = SuretyMath.sqrtAtTick(twapTick_);
-        (uint256 fg0, uint256 fg1) = poolManager.getFeeGrowthGlobals(_poolId());
+        (uint256 fg0, uint256 fg1) = SuretyMath.benchGrowth(guard, poolManager, _poolId());
         bool froze;
         for (uint8 i; i < MAX_CURATORS; i++) {
             Curator storage c = curators[i];
@@ -524,7 +533,7 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
             int24 tick1 = TwapLib.meanTickBetween(epochStartCum, cumEnd, epochEnd - epochStart);
             sqrtP1 = SuretyMath.sqrtAtTick(tick1);
         }
-        (uint256 fg0, uint256 fg1) = poolManager.getFeeGrowthGlobals(_poolId());
+        (uint256 fg0, uint256 fg1) = SuretyMath.benchGrowth(guard, poolManager, _poolId());
         uint256 dg0;
         uint256 dg1;
         unchecked {
@@ -785,10 +794,12 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
         for (uint8 i; i < MAX_CURATORS; i++) {
             if (curators[i].active && !curators[i].frozen) n++;
         }
+        uint256 nav = _nav(mark);
+        SuretyMath.setDepthFloor(guard, nav, mark); // the depth the benchmark assumes until the next settlement
         if (n == 0) return;
         // Only what's above the anchor's share of NAV goes to curators.
         uint256 rv = ScoreLib.value(reserve0, reserve1, mark);
-        uint256 target = FullMath.mulDiv(_nav(mark), config.anchorBps, BPS);
+        uint256 target = FullMath.mulDiv(nav, config.anchorBps, BPS);
         if (rv <= target) return;
         uint256 share0 = FullMath.mulDiv(reserve0, rv - target, rv * n);
         uint256 share1 = FullMath.mulDiv(reserve1, rv - target, rv * n);
@@ -1019,17 +1030,6 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
 
     function twapTick(uint32 window) external view returns (int24) {
         return twap.meanTick(window);
-    }
-
-    /// @notice Sum of everything the hook's ERC-6909 claims must cover, per token. Used by the invariant tests.
-    function accountedClaims() external view returns (uint256 claims0, uint256 claims1) {
-        claims0 = reserve0;
-        claims1 = reserve1 + rewardPool;
-        for (uint8 i; i < MAX_CURATORS; i++) {
-            Curator storage c = curators[i];
-            claims0 += c.idle0;
-            claims1 += c.idle1 + c.bond;
-        }
     }
 
     // ------------------------------------------------------------------

@@ -55,4 +55,31 @@ contract SuretyHookHarness is SuretyHook {
     function pendingShift() external view returns (uint8 from, uint8 to) {
         return (shiftFrom, shiftTo);
     }
+
+    /// @dev Everything the hook's ERC-6909 claims must cover, per token.
+    function accountedClaims() external view returns (uint256 claims0, uint256 claims1) {
+        claims0 = reserve0;
+        claims1 = reserve1 + rewardPool;
+        for (uint8 i; i < MAX_CURATORS; i++) {
+            Curator storage c = curators[i];
+            claims0 += c.idle0;
+            claims1 += c.idle1 + c.bond;
+        }
+    }
+
+    function breakerCheckAt() external view returns (uint32) {
+        return lastBreakerCheck;
+    }
+
+    function fullCheckAt() external view returns (uint32) {
+        return lastFullCheck;
+    }
+
+    function isPoolBound() external view returns (bool) {
+        return poolBound;
+    }
+
+    function thinFees() external view returns (uint256 floor, uint256 thin0, uint256 thin1) {
+        return (guard.depthFloor, guard.thin0, guard.thin1);
+    }
 }

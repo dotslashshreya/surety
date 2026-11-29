@@ -43,7 +43,7 @@ contract SuretyBreakerTest is SuretyBase {
     function test_shockAloneDoesNotFreeze() public {
         _bootstrap();
         _shock();
-        assertEq(hook.lastBreakerCheck(), vm.getBlockTimestamp(), "the check ran on the shock swap");
+        assertEq(hook.breakerCheckAt(), vm.getBlockTimestamp(), "the check ran on the shock swap");
         assertFalse(_frozen(RECKLESS), "TWAP has not caught up yet");
         assertFalse(_frozen(CAREFUL));
     }
@@ -117,20 +117,20 @@ contract SuretyBreakerTest is SuretyBase {
         _bootstrap();
         vm.warp(vm.getBlockTimestamp() + 100);
         _swap(true, 1e12);
-        uint32 first = hook.lastBreakerCheck();
+        uint32 first = hook.breakerCheckAt();
         assertEq(first, vm.getBlockTimestamp());
 
         vm.warp(vm.getBlockTimestamp() + 5);
         uint256 g = gasleft();
         _swap(false, 1e12);
         uint256 skipped = g - gasleft();
-        assertEq(hook.lastBreakerCheck(), first, "second swap within 12 s skipped the check");
+        assertEq(hook.breakerCheckAt(), first, "second swap within 12 s skipped the check");
 
         vm.warp(vm.getBlockTimestamp() + 12);
         g = gasleft();
         _swap(true, 1e12);
         uint256 checked = g - gasleft();
-        assertEq(hook.lastBreakerCheck(), vm.getBlockTimestamp(), "ran again after 12 s");
+        assertEq(hook.breakerCheckAt(), vm.getBlockTimestamp(), "ran again after 12 s");
         assertLt(skipped, checked, "skipping the check is cheaper");
     }
 
@@ -243,33 +243,33 @@ contract SuretyBreakerTest is SuretyBase {
         _bootstrap();
         vm.warp(vm.getBlockTimestamp() + 60);
         _swap(true, 1e12);
-        uint32 first = hook.lastFullCheck();
+        uint32 first = hook.fullCheckAt();
         assertEq(first, vm.getBlockTimestamp(), "first check runs (nothing checked yet)");
 
         vm.warp(vm.getBlockTimestamp() + 13);
         _swap(false, 1e12);
-        assertEq(hook.lastBreakerCheck(), vm.getBlockTimestamp(), "the throttle let this swap look");
-        assertEq(hook.lastFullCheck(), first, "quiet market: the gate skipped the valuation");
+        assertEq(hook.breakerCheckAt(), vm.getBlockTimestamp(), "the throttle let this swap look");
+        assertEq(hook.fullCheckAt(), first, "quiet market: the gate skipped the valuation");
 
         int24 before = _tick();
         vm.warp(vm.getBlockTimestamp() + 13);
         _swap(true, 10 ether);
         assertGe(before - _tick(), 20, "the price moved at least 20 ticks");
-        assertEq(hook.lastFullCheck(), vm.getBlockTimestamp(), "a move passes the gate");
+        assertEq(hook.fullCheckAt(), vm.getBlockTimestamp(), "a move passes the gate");
 
         vm.warp(vm.getBlockTimestamp() + 13);
         _swap(false, 1e12);
-        assertEq(hook.lastFullCheck(), vm.getBlockTimestamp(), "TWAP still lagging spot: checks keep running");
+        assertEq(hook.fullCheckAt(), vm.getBlockTimestamp(), "TWAP still lagging spot: checks keep running");
 
         _hold(6 minutes); // the TWAP catches up with spot
         vm.warp(vm.getBlockTimestamp() + 13);
         _swap(true, 1e12);
-        uint32 settled = hook.lastFullCheck();
+        uint32 settled = hook.fullCheckAt();
         assertLt(settled, vm.getBlockTimestamp(), "TWAP caught up, price quiet again: skipped");
 
         vm.warp(uint256(settled) + 5 minutes + 1);
         _swap(false, 1e12);
-        assertEq(hook.lastFullCheck(), vm.getBlockTimestamp(), "5 minutes since the last full check: runs anyway");
+        assertEq(hook.fullCheckAt(), vm.getBlockTimestamp(), "5 minutes since the last full check: runs anyway");
     }
 
     /// The anchor keeps about 10% of depositor capital full range, outside every curator's control.

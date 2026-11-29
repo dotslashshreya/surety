@@ -8,7 +8,7 @@ import {SuretyHandler} from "./utils/SuretyHandler.sol";
 import {SuretyHook} from "../src/SuretyHook.sol";
 
 /// @notice M6 invariant suite. A handler fires random deposits, withdrawals, claims, swaps, time warps, range moves,
-///         settlements, curator registrations, top-ups, exits, bond claims and donations at a live pool; after every
+///         settlements, curator registrations, top-ups, exits, bond claims and donation attempts at a live pool; after every
 ///         call, these must still hold.
 contract SuretyInvariantTest is SuretyBase {
     SuretyHandler handler;
@@ -102,7 +102,8 @@ contract SuretyInvariantTest is SuretyBase {
     /// Coverage tally: summed over every run in a sequence, so a run that never settles is visible in the log.
     function afterInvariant() external {
         assertGt(handler.calls(), 0, "the handler did something");
-        assertGt(handler.swapsOk(), 0, "a run where every swap failed proves nothing");
+        // A random run may pick no swap at all; one that tried and never managed one proves nothing.
+        if (handler.swapCalls() > 0) assertGt(handler.swapsOk(), 0, "every swap failed");
         emit log_named_uint("successful settles", handler.settlesOk());
         emit log_named_uint("successful swaps", handler.swapsOk());
         emit log_named_uint("successful claims", handler.claimsOk());
@@ -110,6 +111,6 @@ contract SuretyInvariantTest is SuretyBase {
         emit log_named_uint("bond top-ups", handler.topUpsOk());
         emit log_named_uint("exits", handler.exitsOk());
         emit log_named_uint("bonds claimed", handler.bondClaimsOk());
-        emit log_named_uint("donations", handler.donationsOk());
+        emit log_named_uint("donations refused", handler.donationsRefused());
     }
 }

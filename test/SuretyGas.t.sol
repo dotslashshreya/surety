@@ -70,7 +70,7 @@ contract SuretyGasTest is SuretyBase {
         vm.warp(vm.getBlockTimestamp() + 13);
         _swapOn(poolKey, false);
         vm.snapshotGasLastCall("surety-gas", "swap_breakerGateSkips");
-        assertLt(hook.lastFullCheck(), vm.getBlockTimestamp(), "no full check");
+        assertLt(hook.fullCheckAt(), vm.getBlockTimestamp(), "no full check");
     }
 
     /// When the price has moved, or 5 minutes after the last one: the swap values every slice against its benchmark.
@@ -78,7 +78,7 @@ contract SuretyGasTest is SuretyBase {
         vm.warp(vm.getBlockTimestamp() + 5 minutes + 1);
         _swapOn(poolKey, false);
         vm.snapshotGasLastCall("surety-gas", "swap_breakerFullCheck_noTrip");
-        assertEq(hook.lastFullCheck(), vm.getBlockTimestamp(), "full check ran");
+        assertEq(hook.fullCheckAt(), vm.getBlockTimestamp(), "full check ran");
     }
 
     /// Once per epoch: the first swap after it ends scores, slashes and pays fees (plus a breaker check).

@@ -55,7 +55,7 @@ contract DeploySurety is Script, Deployers {
         SuretyHook.Config memory cfg = _config(local, methIs0);
         uint160 flags = uint160(
             Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
-                | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG
+                | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.BEFORE_DONATE_FLAG
         );
         bytes memory args = abi.encode(poolManager, cfg);
         (address mined, bytes32 salt) = HookMiner.find(CREATE2_FACTORY, flags, type(SuretyHook).creationCode, args);

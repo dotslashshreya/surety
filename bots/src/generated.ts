@@ -335,23 +335,6 @@ export const suretyHookAbi = [
   },
   {
     type: 'function',
-    inputs: [],
-    name: 'MAX_CURATORS',
-    outputs: [{ name: '', internalType: 'uint8', type: 'uint8' }],
-    stateMutability: 'view',
-  },
-  {
-    type: 'function',
-    inputs: [],
-    name: 'accountedClaims',
-    outputs: [
-      { name: 'claims0', internalType: 'uint256', type: 'uint256' },
-      { name: 'claims1', internalType: 'uint256', type: 'uint256' },
-    ],
-    stateMutability: 'view',
-  },
-  {
-    type: 'function',
     inputs: [
       { name: 'sender', internalType: 'address', type: 'address' },
       {
@@ -692,13 +675,6 @@ export const suretyHookAbi = [
   },
   {
     type: 'function',
-    inputs: [],
-    name: 'closedBatch',
-    outputs: [{ name: '', internalType: 'uint256', type: 'uint256' }],
-    stateMutability: 'view',
-  },
-  {
-    type: 'function',
     inputs: [{ name: 'who', internalType: 'address', type: 'address' }],
     name: 'curatorState',
     outputs: [
@@ -798,20 +774,6 @@ export const suretyHookAbi = [
   {
     type: 'function',
     inputs: [],
-    name: 'lastBreakerCheck',
-    outputs: [{ name: '', internalType: 'uint32', type: 'uint32' }],
-    stateMutability: 'view',
-  },
-  {
-    type: 'function',
-    inputs: [],
-    name: 'lastFullCheck',
-    outputs: [{ name: '', internalType: 'uint32', type: 'uint32' }],
-    stateMutability: 'view',
-  },
-  {
-    type: 'function',
-    inputs: [],
     name: 'markSqrtPrice',
     outputs: [{ name: '', internalType: 'uint160', type: 'uint160' }],
     stateMutability: 'view',
@@ -821,13 +783,6 @@ export const suretyHookAbi = [
     inputs: [],
     name: 'openBatch',
     outputs: [{ name: '', internalType: 'uint256', type: 'uint256' }],
-    stateMutability: 'view',
-  },
-  {
-    type: 'function',
-    inputs: [],
-    name: 'poolBound',
-    outputs: [{ name: '', internalType: 'bool', type: 'bool' }],
     stateMutability: 'view',
   },
   {

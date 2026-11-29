@@ -6,7 +6,7 @@ import {StdUtils} from "forge-std/StdUtils.sol";
 import {StdCheats} from "forge-std/StdCheats.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
-import {Pool} from "@uniswap/v4-core/src/libraries/Pool.sol";
+import {CustomRevert} from "@uniswap/v4-core/src/libraries/CustomRevert.sol";
 import {PoolDonateTest} from "@uniswap/v4-core/src/test/PoolDonateTest.sol";
 import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 import {IUniswapV4Router04} from "hookmate/interfaces/router/IUniswapV4Router04.sol";
@@ -47,12 +47,13 @@ contract SuretyHandler is CommonBase, StdUtils, StdCheats {
     uint256 public calls;
     uint256 public settlesOk;
     uint256 public swapsOk;
+    uint256 public swapCalls;
     uint256 public claimsOk;
     uint256 public registersOk;
     uint256 public topUpsOk;
     uint256 public exitsOk;
     uint256 public bondClaimsOk;
-    uint256 public donationsOk;
+    uint256 public donationsRefused;
     mapping(address => uint256) public posted; // bond put in: registrations and top-ups
     mapping(address => uint256) public bondClaimed; // bond taken back out
 
@@ -130,6 +131,7 @@ contract SuretyHandler is CommonBase, StdUtils, StdCheats {
 
     function swap(bool zeroForOne, uint256 amount) external {
         calls++;
+        swapCalls++;
         amount = bound(amount, 1e9, 3 ether);
         uint64 epochBefore = hook.epochId();
         uint256[3] memory bonds = _bonds();
@@ -237,13 +239,14 @@ contract SuretyHandler is CommonBase, StdUtils, StdCheats {
         }
     }
 
-    /// @dev The hook is the only LP, so a donation reaches its slices and anchor the way swap fees do.
+    /// @dev Donations are refused in every state. One that got through would revert here and fail the run.
     function donate(uint256 a0, uint256 a1) external {
         calls++;
         try donor.donate(key, bound(a0, 0, 5 ether), bound(a1, 0, 5 ether), Constants.ZERO_BYTES) {
-            donationsOk++;
+            revert("a donation got through");
         } catch (bytes memory err) {
-            _allowOnly(err, _errors(Pool.NoLiquidityToReceiveFees.selector));
+            _allowOnly(err, _errors(CustomRevert.WrappedError.selector));
+            donationsRefused++;
         }
     }
 

@@ -3,7 +3,16 @@ import { encodeAbiParameters, encodePacked, keccak256, numberToHex, parseAbi, ty
 
 import { suretyHookAbi, suretySharesAbi } from "../../../bots/src/generated.ts";
 import type { Deployment } from "./config";
-import { curatorSlots, decodeCurator, FG0_START_SLOT, FG1_START_SLOT, MAX_CURATORS, type RawCurator } from "./layout";
+import {
+  curatorSlots,
+  decodeCurator,
+  FG0_START_SLOT,
+  FG1_START_SLOT,
+  MAX_CURATORS,
+  THIN0_SLOT,
+  THIN1_SLOT,
+  type RawCurator,
+} from "./layout";
 import { mathLibrary } from "./library";
 
 const extsloadAbi = parseAbi(["function extsload(bytes32 slot) view returns (bytes32)"]);
@@ -83,10 +92,12 @@ export async function readPool(client: PublicClient, d: Deployment): Promise<Sna
       blockNumber,
     });
 
-  const [slot0, fg0, fg1, fg0Start, fg1Start, rawCurators, sqrtTwap] = await Promise.all([
+  const [slot0, global0, global1, thin0, thin1, fg0Start, fg1Start, rawCurators, sqrtTwap] = await Promise.all([
     poolWord(0n),
     poolWord(1n).then(BigInt),
     poolWord(2n).then(BigInt),
+    word(THIN0_SLOT).then(BigInt),
+    word(THIN1_SLOT).then(BigInt),
     word(FG0_START_SLOT).then(BigInt),
     word(FG1_START_SLOT).then(BigInt),
     Promise.all(
@@ -110,6 +121,9 @@ export async function readPool(client: PublicClient, d: Deployment): Promise<Sna
     });
   // Fee growth is allowed to wrap, so differences are taken modulo 2^256.
   const since = (now: bigint, then: bigint) => BigInt.asUintN(256, now - then);
+  // The benchmark counts the pool's fee growth less what the guard leaves out, as SuretyMath.benchGrowth does.
+  const fg0 = since(global0, thin0);
+  const fg1 = since(global1, thin1);
 
   const curators = await Promise.all(
     rawCurators.map(async (c, slot): Promise<CuratorSnapshot | null> => {

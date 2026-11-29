@@ -3,6 +3,7 @@ pragma solidity ^0.8.26;
 
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
+import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
 
 import {SuretyBase} from "./utils/SuretyBase.sol";
 import {SuretyHook} from "../src/SuretyHook.sol";
@@ -18,6 +19,7 @@ contract SuretyDashboardTest is SuretyBase {
     uint256 constant SLOTS_PER_CURATOR = 9;
     uint256 constant FG0_START_SLOT = 167;
     uint256 constant FG1_START_SLOT = 168;
+    uint256 constant GUARD_SLOT = 178; // SuretyMath.BenchGuard: depthFloor, thin0, thin1
 
     function _word(uint256 slot) internal view returns (uint256) {
         return uint256(vm.load(address(hook), bytes32(slot)));
@@ -83,6 +85,25 @@ contract SuretyDashboardTest is SuretyBase {
                 keccak256("livePositionValue(IPoolManager,bytes32,address,int24,int24,bytes32,uint256,uint256,uint160)")
             )
         );
+    }
+
+    /// The benchmark guard: the depth it assumes and the fee growth it leaves out, for each token.
+    function test_benchGuardSlots() public {
+        _deposit(alice, 100 ether, 100 ether);
+        _register(careful, 20 ether, -300, 300);
+        _register(reckless, 20 ether, -300, 300);
+        _roll();
+        PoolSwapTest swapper = _priceLimitSwapper();
+        vm.warp(vm.getBlockTimestamp() + 60);
+        _swapTo(swapper, -360); // out of both ranges: now the guard leaves growth out, of both tokens
+        _swapTo(swapper, -900);
+        _swapTo(swapper, -360);
+        (uint256 depth, uint256 thin0, uint256 thin1) = hook.thinFees();
+        assertGt(thin0, 0, "precondition");
+        assertGt(thin1, 0, "precondition");
+        assertEq(_word(GUARD_SLOT), depth, "depthFloor");
+        assertEq(_word(GUARD_SLOT + 1), thin0, "thin0");
+        assertEq(_word(GUARD_SLOT + 2), thin1, "thin1");
     }
 
     function test_epochFeeGrowthSlots() public {

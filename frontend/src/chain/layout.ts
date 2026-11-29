@@ -8,6 +8,9 @@ export const SLOTS_PER_CURATOR = 9n;
 export const MAX_CURATORS = 3;
 export const FG0_START_SLOT = 167n;
 export const FG1_START_SLOT = 168n;
+/** Fee growth the benchmark leaves out (SuretyMath.BenchGuard), from swaps through a thinner pool than the vault. */
+export const THIN0_SLOT = 179n;
+export const THIN1_SLOT = 180n;
 
 export interface RawCurator {
   owner: Address;

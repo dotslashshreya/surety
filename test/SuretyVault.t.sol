@@ -16,7 +16,7 @@ contract SuretyVaultTest is SuretyBase {
     // ---------------------------------------------------------------- M1
 
     function test_boundToOnePool() public {
-        assertTrue(hook.poolBound());
+        assertTrue(hook.isPoolBound());
         PoolKey memory other = PoolKey(currency0, currency1, 500, 10, IHooks(address(hook)));
         vm.expectRevert(_hookError(IHooks.beforeInitialize.selector, SuretyHook.PoolAlreadyBound.selector));
         poolManager.initialize(other, Constants.SQRT_PRICE_1_1);

@@ -9,7 +9,9 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {PoolId} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
-import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {IPoolManager, SwapParams} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
+import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
 import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
 import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 
@@ -70,7 +72,7 @@ abstract contract SuretyBase is BaseTest {
         address flags = address(
             uint160(
                 Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
-                    | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG
+                    | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.BEFORE_DONATE_FLAG
             ) ^ (0x4444 << 144)
         );
         deployCodeTo("SuretyHookHarness.sol:SuretyHookHarness", abi.encode(poolManager, defaultConfig()), flags);
@@ -140,6 +142,26 @@ abstract contract SuretyBase is BaseTest {
             receiver: address(this),
             deadline: vm.getBlockTimestamp() + 1
         });
+    }
+
+    /// @dev v4-core's test swap router, which (unlike the template router) can stop at a price limit.
+    function _priceLimitSwapper() internal returns (PoolSwapTest swapper) {
+        swapper = new PoolSwapTest(poolManager);
+        token0.approve(address(swapper), type(uint256).max);
+        token1.approve(address(swapper), type(uint256).max);
+    }
+
+    /// @dev Swap until the price is exactly at `tick`. Does nothing if it already is.
+    function _swapTo(PoolSwapTest swapper, int24 tick) internal {
+        (uint160 sqrtP,,,) = poolManager.getSlot0(poolId);
+        uint160 limit = TickMath.getSqrtPriceAtTick(tick);
+        if (limit == sqrtP) return;
+        swapper.swap(
+            poolKey,
+            SwapParams({zeroForOne: limit < sqrtP, amountSpecified: -1_000_000 ether, sqrtPriceLimitX96: limit}),
+            PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
+            ""
+        );
     }
 
     function _tick() internal view returns (int24 tick) {

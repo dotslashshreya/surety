@@ -6,6 +6,7 @@ Surety is a Uniswap v4 hook (UHI11) in which curators manage the hook's liquidit
 
 - The hook owns all of one pool's liquidity. Each curator manages a separate slice through a guardrailed `setRange`, and can only move liquidity, never swap.
 - Every epoch, each slice is scored against a **full-range LP of the same starting value**. The benchmark is computed onchain from the pool's own fee growth, and both sides are marked at the hook's epoch-long TWAP.
+- **A thin pool can't inflate the benchmark.** No swap adds more to the benchmark's fees than it would if the pool were at least as deep as the whole vault spread across all prices, so no benchmark is credited more than its capital share of a fee. The pool refuses donations.
 - **Enforcement runs inside the first swap after an epoch ends.** That covers scoring, slashing and performance fees, and it is bookkeeping only. Reallocation moves liquidity, so it runs from `settle()`, which anyone can call for a reward paid out of slashed bonds. There is no keeper.
 - Settlement never swaps. Liquidity is only added when spot is close to the short TWAP.
 - **Drawdown breaker: freeze, never slash.** Mid-epoch, a slice that falls more than 5% below its benchmark (both marked at the 5-minute TWAP, never spot) is pulled out of the pool and parked. The slash still happens at settlement, at the epoch-long TWAP. The frozen curator's benchmark stops earning fees at the freeze, so a wrongful freeze, even one triggered on purpose by a rival, costs it only the fees it missed. A frozen curator gets no capital until it picks a new range. The check is cheap in a quiet market: at most once every 12 s, and the full valuation runs only when spot has moved 20 ticks (about 0.2%) from the TWAP the last full check used, or 5 minutes have passed. After a shock spot stays far from the old TWAP, so full checks keep running until the TWAP catches up: the gate never delays a freeze.
@@ -30,7 +31,7 @@ src/SuretyHook.sol          hook + vault + curators + settlement
 src/SuretyShares.sol        vault share token (only the hook mints/burns)
 src/libraries/TwapLib.sol   tick accumulator + small observation ring
 src/libraries/ScoreLib.sol  valuation and the full-range benchmark
-src/libraries/SuretyMath.sol  linked library: tick maths, position valuation, benchmark
+src/libraries/SuretyMath.sol  linked library: tick maths, position valuation, benchmark and its guard
                             (keeps SuretyHook under the 24 KB deploy limit)
 test/                       see "Tests" below
 snapshots/surety-gas.json   gas figures behind the table below
@@ -47,7 +48,9 @@ audit/README.md             Slither results: what was fixed, and why the rest is
 B = V0·√(P1/P0) + L_b·(Δg0·P1 + Δg1) / 2^128,   L_b = V0 / (2·√P0)
 ```
 
-Δg0 and Δg1 are the changes in `feeGrowthGlobal` over the epoch. A full-range position's boundary ticks are never crossed, so its fee growth inside equals the change in the global figure. *We measure skill, not market direction.*
+Δg0 and Δg1 are the changes in `feeGrowthGlobal` over the epoch, less whatever the guard below leaves out. A full-range position's boundary ticks are never crossed, so its fee growth inside equals the change in the global figure. *We measure skill, not market direction.*
+
+**The guard.** Fee growth is counted per unit of liquidity in range. When every curator's range is out of the price, only the anchor (10% of the vault) is in range, so one fee raises growth sharply, and a benchmark priced per unit of growth would be credited several times that fee. So after each swap the hook caps the swap's growth at `fee × 2^128 / L_v`, where `L_v` is the vault's liquidity if all of it were spread full range (set at each settlement), and leaves the rest out. In a deep pool nothing is left out and nothing is written.
 
 Both marks are epoch-long averages, so a sudden price move is charged over two epochs: part in the epoch where it happens, and the rest in the next, even if the price is flat by then.
 
@@ -57,7 +60,7 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 
 ## Tests
 
-131 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
+137 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
 
 | Suite | What it shows |
 |---|---|
@@ -66,18 +69,18 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 | `SuretyVault.t.sol` | Vault core, queues, curators, guardrails, capital cap, exit and bond lock |
 | `SuretySettlement.t.sol` | TWAP, in-swap enforcement, slashing, performance fees, reallocation, settle reward |
 | `SuretyBreaker.t.sol` | Shock alone doesn't freeze (TWAP lag); exact 5% threshold; 12 s throttle; price-movement gate; freeze, then slash, then re-arm; a freeze that lands before `settle()` stays parked; anchor keeps the pool liquid with every curator frozen |
-| `SuretyAttacks.t.sol` | Each attack ends with the attacker no better off (see below) |
-| `SuretyFuzz.t.sol` | Deposit then withdraw never returns more than went in, at price 1 and after a move; any range move is value-neutral; any (tickLower, tickUpper) succeeds or reverts exactly as the guardrails say; every slash is exactly min(shortfall, bond) |
-| `SuretyAccess.t.sol` | Failure paths: only the hook can mint, burn or move shares; only the PoolManager can call the hook's callbacks and `unlockCallback`; no liquidity from outside; zero amounts, missing approvals and balances; claiming twice pays once |
+| `SuretyAttacks.t.sol` | Ways to game the benchmark and the vault, each stopped or unprofitable (see below) |
+| `SuretyFuzz.t.sol` | Deposit then withdraw never returns more than went in, at price 1 and after a move; any range move is value-neutral; any (tickLower, tickUpper) succeeds or reverts exactly as the guardrails say; every slash is exactly min(shortfall, bond); for any swap the benchmark counts at most the vault-deep cap |
+| `SuretyAccess.t.sol` | Failure paths: only the hook can mint, burn or move shares; only the PoolManager can call the hook's callbacks and `unlockCallback`; no liquidity from outside; zero amounts, missing approvals and balances; claiming twice pays once; donations are refused |
 | `SuretyFlows.t.sol` | `topUpBond`, exact-output swaps, the last depositor leaving, a freed curator slot reused |
 | `SuretyEvents.t.sol` | All 13 events the frontend reads, with their indexed fields and exact data where it's known |
 | `SuretyBoundaries.t.sol` | The TWAP ring wrapping inside the hook, one second before epoch end, guardrail limits (centre distance, usable ticks, exact minimum width), the rebalance counter reset, the settle-reward cap, a one-token reserve; a loss exactly equal to the bond, an excess of -1 to +5 wei, the price exactly on a range edge |
-| `SuretyInvariant.t.sol` | 8 invariants over 7,680 random actions per run (deposits, withdrawals, claims, swaps, time, range moves, settlements, curator registrations, top-ups, exits, bond claims, donations). Any unexpected revert fails the run |
+| `SuretyInvariant.t.sol` | 8 invariants over 7,680 random actions per run (deposits, withdrawals, claims, swaps, time, range moves, settlements, curator registrations, top-ups, exits, bond claims, and donation attempts, which must all be refused). Any unexpected revert fails the run |
 | `SuretyGas.t.sol` | The gas table below |
 | `Faucet.t.sol` | The test-token faucet's daily cap, and that only it can mint |
-| `SuretyDashboard.t.sol` | Pins the storage slots and library selectors the dashboard reads |
+| `SuretyDashboard.t.sol` | Pins the storage slots (curators, epoch fee growth, benchmark guard) and library selectors the dashboard reads |
 
-**Attacks, each ending with the attacker no better off:**
+**Attacks and their tests.** The attacker ends no better off, except in the thin-pool row, where the tests show that the extra slash is less than what the attacker spends to cause it (see Known limitations).
 
 | Attack | Defence | Test |
 |---|---|---|
@@ -86,7 +89,8 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 | Push the price to trip a rival's breaker | The breaker only freezes, and a frozen curator's benchmark stops earning fees at the freeze | `test_griefing_freezeDoesNotCostRivalTheFees_attackerLoses` |
 | Deposit only the token a stale price overvalues | Deposits are priced at the 5-minute TWAP at settlement | `test_depositTiming_oneSidedDepositAfterTrendDoesNotPay` |
 | Sandwich the reallocation | `settle()` refuses to add liquidity while spot is more than about 5% from the 5-minute TWAP | `test_sandwichReallocation_blockedBySpotGuard` |
-| Shrink the share supply to one share, then donate, so the next deposit rounds to zero shares | 1e6 dead shares are minted with the first deposit | `test_inflation_donationCannotStealDeposit` |
+| Shrink the share supply to one share, then donate, so the next deposit rounds to zero shares | The pool refuses donations, and 1e6 dead shares are minted with the first deposit | `test_inflation_donationCannotStealDeposit` |
+| Trade while every curator is out of range, to inflate their benchmarks and slashes | Each swap counts at most as if the pool were as deep as the whole vault | `test_washTradingInThinPool_addsLessThanItCosts`, `test_washTradingAcrossARangeEdge_addsLessThanItCosts` |
 | Empty the pool, then set a fake price for free | The full-range anchor is never frozen, so moving the price always costs real money | `test_allCuratorsFrozen_poolStillHasLiquidity` |
 
 **Heavy run** (`FOUNDRY_PROFILE=ci forge test`, about 7 minutes including the compile, all passing): the 8 invariants checked over 128,000 random calls (512 runs × depth 250), and fuzz tests at 10,000 runs (one, a full price-move round trip, is held at 48).
@@ -103,24 +107,25 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 
 ## Attacks we found and closed
 
-Both were found by tests written to look for gaps, and each has a test that failed before its fix.
+Each was found by testing or review, and each has a test that failed without its fix.
 
-- **Share inflation by donation.** The pool accepts donations, and the vault is its only LP. With the supply shrunk to one share, a donation made the next deposit of 200 tokens mint **zero** shares. Fixed with 1e6 dead shares on the first mint.
+- **Share inflation by donation.** The pool accepted donations, and the vault is its only LP. With the supply shrunk to one share, a donation made the next deposit of 200 tokens mint **zero** shares. Fixed with 1e6 dead shares on the first mint; donations are now refused as well.
 - **A freeze undone by `settle()`.** The breaker can trip after an epoch ends but before anyone calls `settle()`. The reallocation then put the frozen slice back into the pool, and the next epoch end dropped that capital out of the vault's books. Found by the invariant suite once it registered, exited and claimed curators. A frozen slice now gets no capital and is never redeployed.
+- **Benchmarks inflated through a thin pool.** With both curators' ranges just out of the price, wash trading or a donation added **nine times** its cost to their slashes (seven times when the trades crossed in from a range). The slashes go to depositors, so it paid anyone holding over about 6% of the vault. With the guard the same scenarios give 0.90 and 0.70.
 
 ## Gas
 
-Each figure is the gas of one call, measured cold as in a real transaction. The baseline is the same swap through an identical pool with no hook. The tests run on a harness that adds read-only test helpers to the hook; its longer function table adds well under 100 gas per call compared with the deployed hook.
+Each figure is the gas of one call, measured cold as in a real transaction. The baseline is the same swap through an identical pool with no hook. The tests run on a harness that adds read-only test helpers to the hook; its longer function table adds well under 100 gas per call compared with the deployed hook. The benchmark guard accounts for about 11,000 gas of each swap.
 
 | Path | Gas | How often |
 |---|---|---|
 | Swap, no hook (baseline) | 121,167 | — |
-| **Swap, breaker check skipped** | **150,613** | almost every swap |
-| Swap at the 12 s check, quiet market (gate skips the valuation) | 176,940 | at most once every 12 s |
-| Swap that runs the full breaker check | 290,394 | after a move of 0.2% or more, or every 5 minutes |
-| Swap that ends an epoch (scoring, slashing, fees) | 571,279 | once per epoch |
-| Swap that trips the breaker | 437,498 | rare |
-| `settle()` with reallocation | 591,399 | once per epoch, paid from slashed bonds |
+| **Swap, breaker check skipped** | **161,771** | almost every swap |
+| Swap at the 12 s check, quiet market (gate skips the valuation) | 188,098 | at most once every 12 s |
+| Swap that runs the full breaker check | 304,632 | after a move of 0.2% or more, or every 5 minutes |
+| Swap that ends an epoch (scoring, slashing, fees) | 587,608 | once per epoch |
+| Swap that trips the breaker | 451,736 | rare |
+| `settle()` with reallocation | 604,213 | once per epoch, paid from slashed bonds |
 
 ## Run it locally
 
@@ -163,7 +168,7 @@ On other chains the bots read the Foundry keystores `surety-deployer`, `surety-c
 
 `frontend/` shows the pool live from the chain: for each curator, how far it is behind its benchmark (breaker at 5%, bond used up at 10%) with its bond beside it, a price line with spot and the 5-minute average the breaker reads, a plain-language event log, and the depositor flow.
 
-- **The breaker's own maths.** The gauge is not a JavaScript re-implementation. The page calls the deployed `SuretyMath` library, the code the breaker runs, with each slice's fields read from the hook's storage. `test/SuretyDashboard.t.sol` pins those slots and the library's selectors, and `npm run test:live` checks on a local chain that the page's values match `curatorState` to the wei.
+- **The breaker's own maths.** The gauge is not a JavaScript re-implementation. The page calls the deployed `SuretyMath` library, the code the breaker runs, with each slice's fields, and the fee growth the guard leaves out, read from the hook's storage. `test/SuretyDashboard.t.sol` pins those slots and the library's selectors, and `npm run test:live` checks on a local chain that the page's values match `curatorState` to the wei.
 - **Depositor flow:** connect (RainbowKit), switch network, get test ETH and test tokens, deposit, see when the deposit joins, settle the epoch yourself (it pays you the reward when there is one), claim, withdraw.
 - **Demo controls** (local chain only): a -15% price shock held while the 5-minute average catches up, end the epoch, a quiet epoch, and reset. They use Anvil's own accounts; the page holds no keys.
 
@@ -186,11 +191,12 @@ Compiling with `via_ir` takes a few minutes. Tests use `vm.getBlockTimestamp()` 
 
 ## Static analysis
 
-Slither 0.11.6 on `src/`: 65 findings, 4 fixed, the other 61 explained one by one in [audit/README.md](audit/README.md). None is exploitable; the two marked High are a known false positive on modulo arithmetic.
+Slither 0.11.6 on `src/`: 67 findings on the current code, all explained in [audit/README.md](audit/README.md); four found on the first run were fixed. None is exploitable; the two marked High are a known false positive on modulo arithmetic.
 
 ## Known limitations
 
 - Losses beyond a curator's bond are not covered. The `k × bond` capital cap keeps the bond meaningful relative to the slice, and the breaker trips at 5%, half the bond's 10% coverage, so only a sudden gap move gets past both.
 - `settle()` still adds liquidity anywhere inside a band of about 5% around the 5-minute TWAP, so a sandwich within that band is bounded but not impossible. Moving the price that far against the pool's liquidity, anchor included, costs the attacker fees and price impact.
+- The benchmark guard caps what a swap adds at the curators' share of capital, not at zero. Someone holding more than about half the vault could still gain, by at most about 0.9 for each unit of fees spent, by paying fees while every curator is out of range. Those are fees a passive full-range position would really have earned.
 
 Future work: multi-pool support, yield-bearing bonds, governance over parameters.

@@ -6,7 +6,7 @@ import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
 import {SqrtPriceMath} from "@uniswap/v4-core/src/libraries/SqrtPriceMath.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
-import {IPoolManager, SwapParams} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
 
 import {SuretyBase} from "./utils/SuretyBase.sol";
@@ -277,17 +277,10 @@ contract SuretyBoundariesTest is SuretyBase {
     /// the breaker and settlement there.
     function _assertEdge(int24 edge) internal {
         _bootstrap();
-        PoolSwapTest swapper = new PoolSwapTest(poolManager);
-        token0.approve(address(swapper), type(uint256).max);
-        token1.approve(address(swapper), type(uint256).max);
+        PoolSwapTest swapper = _priceLimitSwapper();
         uint160 sqrtEdge = TickMath.getSqrtPriceAtTick(edge);
         vm.warp(vm.getBlockTimestamp() + 60);
-        swapper.swap(
-            poolKey,
-            SwapParams({zeroForOne: edge < 0, amountSpecified: -1_000 ether, sqrtPriceLimitX96: sqrtEdge}),
-            PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
-            ""
-        );
+        _swapTo(swapper, edge);
         (uint160 sqrtP,,,) = poolManager.getSlot0(poolId);
         assertEq(sqrtP, sqrtEdge, "the price stops exactly on the edge");
         _assertOneSided(sqrtEdge, edge > 0);
@@ -295,7 +288,7 @@ contract SuretyBoundariesTest is SuretyBase {
         // A full breaker check at the edge (past its 5-minute maximum age) does not revert.
         vm.warp(vm.getBlockTimestamp() + 5 minutes + 1);
         _swap(edge < 0, 1e9);
-        assertEq(hook.lastFullCheck(), vm.getBlockTimestamp(), "the check ran");
+        assertEq(hook.fullCheckAt(), vm.getBlockTimestamp(), "the check ran");
         _hold(6 minutes);
         _roll();
         _assertClaimsMatch();

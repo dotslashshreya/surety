@@ -2,6 +2,10 @@
 pragma solidity ^0.8.26;
 
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
+import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
+import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 
 import {SuretyBase} from "./utils/SuretyBase.sol";
 import {SuretyHook} from "../src/SuretyHook.sol";
@@ -11,6 +15,8 @@ import {SuretyMath} from "../src/libraries/SuretyMath.sol";
 /// @notice M6 fuzz tests for rounding. Bunni lost about $8.4M to a rounding flaw in a v4 hook, so every share and
 ///         amount calculation here rounds in the vault's favour, and these tests hold it to that.
 contract SuretyFuzzTest is SuretyBase {
+    using StateLibrary for IPoolManager;
+
     /// Deposit any amounts, then withdraw every share. With no trading in between, the depositor never gets back
     /// more than it put in, and loses at most dust.
     function testFuzz_depositThenWithdraw_neverReturnsMore(uint256 a0, uint256 a1) public {
@@ -156,6 +162,35 @@ contract SuretyFuzzTest is SuretyBase {
         }
         assertEq(hook.rewardPool() - poolBefore, rewarded, "the reward pool takes its share of each slash");
         _assertClaimsMatch();
+    }
+
+    /// For any swap, from inside the curators' ranges to well outside them, the benchmark's fee growth rises by the
+    /// pool's growth or by what the same fee would cause in a pool as deep as the whole vault, whichever is less.
+    function testFuzz_benchGrowth_cappedPerSwap(uint256 amount, bool zeroForOne, uint256 startSteps) public {
+        _deposit(alice, 100 ether, 100 ether);
+        _register(careful, 20 ether, -300, 300);
+        _register(reckless, 20 ether, -300, 300);
+        _roll();
+        int24 start = -30 * int24(int256(bound(startSteps, 0, 40))); // tick 0 down to -1200
+        if (start != 0) _swapTo(_priceLimitSwapper(), start);
+        amount = bound(amount, 1e9, 30 ether);
+
+        MockERC20 paid = zeroForOne ? token0 : token1;
+        uint256 held = paid.balanceOf(address(this));
+        (uint256 depth, uint256 thin0, uint256 thin1) = hook.thinFees();
+        (uint256 g0, uint256 g1) = poolManager.getFeeGrowthGlobals(poolId);
+        _swap(zeroForOne, amount);
+        uint256 fee = ((held - paid.balanceOf(address(this))) * FEE + 1e6 - 1) / 1e6;
+        (, uint256 after0, uint256 after1) = hook.thinFees();
+        (uint256 h0, uint256 h1) = poolManager.getFeeGrowthGlobals(poolId);
+
+        uint256 grown = zeroForOne ? h0 - g0 : h1 - g1;
+        uint256 leftOut = zeroForOne ? after0 - thin0 : after1 - thin1;
+        uint256 cap = FullMath.mulDivRoundingUp(fee, 1 << 128, depth);
+        assertGt(depth, 0);
+        assertGt(grown, 0, "the swap paid a fee");
+        assertEq(grown - leftOut, grown < cap ? grown : cap, "the benchmark counts min(growth, cap)");
+        assertEq(zeroForOne ? after1 - thin1 : after0 - thin0, 0, "the other token's growth is untouched");
     }
 
     function _rollHeld() internal {

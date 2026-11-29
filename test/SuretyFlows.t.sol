@@ -42,7 +42,7 @@ contract SuretyFlowsTest is SuretyBase {
         });
         assertEq(token1.balanceOf(address(this)) - b1, 1 ether, "received exactly the amount asked for");
         assertLt(_tick(), 0);
-        assertEq(hook.lastBreakerCheck(), vm.getBlockTimestamp(), "afterSwap ran");
+        assertEq(hook.breakerCheckAt(), vm.getBlockTimestamp(), "afterSwap ran");
         _assertClaimsMatch();
     }
 
@@ -88,6 +88,14 @@ contract SuretyFlowsTest is SuretyBase {
         assertTrue(hook.curatorAt(1).active);
         assertGt(hook.curatorAt(1).liquidity, 0);
         _assertClaimsMatch();
+    }
+
+    /// Before the first settlement the benchmark guard has no vault depth to work with. Swaps must still go through.
+    function test_swapBeforeFirstSettlement_leavesNothingOut() public {
+        _swapTo(_priceLimitSwapper(), -60); // no liquidity yet: the price moves and nothing trades
+        assertEq(_tick(), -60);
+        (uint256 depth, uint256 thin0, uint256 thin1) = hook.thinFees();
+        assertEq(depth + thin0 + thin1, 0);
     }
 
     function test_curatorState_forNonCurator_isEmpty() public {
