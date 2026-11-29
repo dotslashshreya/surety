@@ -55,7 +55,7 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 
 ## Tests
 
-117 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
+118 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
 
 | Suite | What it shows |
 |---|---|

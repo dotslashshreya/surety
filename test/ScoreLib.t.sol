@@ -81,9 +81,19 @@ contract ScoreLibTest is Test {
         );
         uint256 actual = ScoreLib.value(a0, a1, sqrtP1);
         uint256 closedForm = ScoreLib.benchmark(v0, sqrtP0, sqrtP1, 0, 0);
-        // Within 0.000001%, plus a few wei: at small values integer rounding alone is a couple of wei.
-        assertApproxEqAbs(actual, closedForm, closedForm / 1e8 + 10, "matches up to rounding");
+        assertApproxEqAbs(actual, closedForm, _rounding(closedForm, sqrtP1), "matches up to rounding");
         assertGe(closedForm + 2, actual, "the benchmark never rounds below the real position");
+    }
+
+    /// Found by CI: the gap here is 11,767 wei, less than the one wei of token0 the position rounds away.
+    function test_benchmark_matchesFullRangePosition_atHighPrice() public pure {
+        testFuzz_benchmark_matchesFullRangePosition(9049284127959367889997123222707647706564, -104518, 3);
+    }
+
+    /// How far a real position may sit below the closed form: 0.000001%, a few wei, and the two wei of token0 that
+    /// its two rounded-down divisions can lose. At a price of 14,000 one of those wei is worth 14,000 wei of token1.
+    function _rounding(uint256 closedForm, uint160 sqrtP1) internal pure returns (uint256) {
+        return closedForm / 1e8 + 10 + 2 * ScoreLib.valueUp(1, 0, sqrtP1);
     }
 
     /// Fees only ever add to the benchmark, by exactly the value of L_b's share of the fee growth.
