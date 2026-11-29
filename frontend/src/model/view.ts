@@ -98,11 +98,16 @@ function priceAt(history: History, t: number, d: Deployment, fallback: number): 
   return tick === null ? fallback : priceAtTick(tick, d.methIsToken0);
 }
 
+/** Under half a cent: rounding dust the hook still records (a few wei counted against a curator), not news. */
+const DUST_USD = 0.005;
+
 export function feedOf(history: History, d: Deployment, fallbackPrice: number): FeedItem[] {
   const items: FeedItem[] = [];
   for (const e of history.events) {
-    const dollars = (x: unknown) =>
-      usd(token1ToUsd(x as bigint, d.methIsToken0, priceAt(history, e.time, d, fallbackPrice)));
+    const worth = (x: unknown) => token1ToUsd(x as bigint, d.methIsToken0, priceAt(history, e.time, d, fallbackPrice));
+    const dollars = (x: unknown) => usd(worth(x));
+    const money = e.args.amount ?? e.args.value;
+    if (money !== undefined && worth(money) < DUST_USD) continue;
     const who = (x: unknown) => nameOf(x as string, d);
     const add = (tone: Tone, text: string) => items.push({ key: e.key, time: e.time, tone, text });
     switch (e.name) {
@@ -165,8 +170,9 @@ export function buildView(s: Snapshot, history: History, d: Deployment, now: num
 
   const curators = s.curators.map((c): CuratorView => {
     const { status, text } = statusOf(c);
-    const slash = recorded(history.events, "CuratorSlashed", "amount", c.owner, lastEpoch);
-    const fee = recorded(history.events, "PerformanceFeePaid", "value", c.owner, lastEpoch);
+    const real = (x: bigint) => (inUsd(x) < DUST_USD ? 0n : x);
+    const slash = real(recorded(history.events, "CuratorSlashed", "amount", c.owner, lastEpoch));
+    const fee = real(recorded(history.events, "PerformanceFeePaid", "value", c.owner, lastEpoch));
     const registered = registeredBond(history.events, c.owner);
     const a = priceAtTick(c.tickLower, d.methIsToken0);
     const b = priceAtTick(c.tickUpper, d.methIsToken0);

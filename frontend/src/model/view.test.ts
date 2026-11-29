@@ -107,6 +107,16 @@ describe("the event log", () => {
     expect(feed[0].text).toContain("0x90F7…b906 earned $200");
   });
 
+  it("leaves out rounding dust, such as the few wei slashed in an epoch with no trading", () => {
+    const dust = [
+      event("EpochSettled", { epochId: 2n, nav: 1n }, 100),
+      event("CuratorSlashed", { epochId: 2n, curator: CAREFUL, amount: 7n }, 101),
+      event("SettleRewardPaid", { caller: CAREFUL, amount: 3n }, 102),
+    ];
+    expect(feedOf(history(dust), D, 3000).map((f) => f.text)).toEqual(["Epoch 2 ended and was scored."]);
+    expect(buildView(snapshot(), history(dust), D, 1_000).curators[0].lastSlash).toBe(0);
+  });
+
   it("values amounts at the price of their own moment when token1 is mETH", () => {
     const d = deployment(false);
     const h: History = {
