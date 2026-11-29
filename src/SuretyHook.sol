@@ -113,6 +113,10 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
     uint8 public constant MAX_CURATORS = 3;
     uint8 internal constant NONE = type(uint8).max;
     uint256 internal constant BPS = 10_000;
+    /// @dev Shares minted to a dead address with the first deposit, so the supply can never be shrunk far enough for a
+    ///      donation to round a later deposit's shares to zero.
+    uint256 internal constant MINIMUM_SHARES = 1e6;
+    address internal constant DEAD = address(0xdEaD);
     /// @dev Capital only shifts when the gap in excess return exceeds 1 part per million, so rounding dust can't move it.
     int256 internal constant SHIFT_THRESHOLD = 1e12;
     /// @dev Breaker gate: run the full valuation only when spot is at least this many ticks (about 0.2%) away from the
@@ -674,8 +678,9 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
         // 2. Queued withdrawals, then deposits.
         if (closedBatch != 0) _processBatch(closedBatch);
 
-        // 3. Performance shift: δ of the worst curator's capital goes to the best.
-        if (shiftFrom != NONE && curators[shiftFrom].active && curators[shiftTo].active) {
+        // 3. Performance shift: δ of the worst curator's capital goes to the best. A slice the breaker froze since the
+        //    epoch rolled over (the breaker can run before settle() does) gets nothing, here or below.
+        if (shiftFrom != NONE && curators[shiftFrom].active && curators[shiftTo].active && !curators[shiftTo].frozen) {
             Curator storage from = curators[shiftFrom];
             Curator storage to = curators[shiftTo];
             (uint256 o0, uint256 o1) = _removeFraction(shiftFrom, config.reallocBps, BPS);
@@ -703,7 +708,7 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
             }
         }
 
-        // 5. Hand the reserve out equally to active curators, within each one's cap headroom.
+        // 5. Hand the reserve out equally to active, unfrozen curators, within each one's cap headroom.
         _distributeReserve(mark);
 
         // 6. Put idle tokens to work in each range, and everything left in the reserve back into full range.
@@ -752,6 +757,7 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
         // has ended, so after a trend it can overvalue one token, and a one-sided deposit of that token would dilute
         // everyone else. settle() already requires spot to be near the short TWAP. Rounded down.
         uint256 minted;
+        bool firstMint;
         uint160 px = SuretyMath.sqrtAtTick(twap.meanTick(config.shortTwapWindow));
         if (b.dep0 > 0 || b.dep1 > 0) {
             uint256 depValue = ScoreLib.value(b.dep0, b.dep1, px);
@@ -762,19 +768,22 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
             poolKey.currency1.settle(poolManager, address(this), b.dep1, false);
             reserve0 += b.dep0;
             reserve1 += b.dep1;
-            if (minted > 0) shares.mint(address(this), minted);
+            firstMint = supply == 0;
         }
         b.sharesMinted = minted;
         b.sqrtPrice = px;
         b.processed = true;
         closedBatch = 0;
+        if (minted > 0) shares.mint(address(this), minted);
+        // With the first mint only (the ERC-4626 inflation attack). No revert here: it would block every settlement.
+        if (firstMint) shares.mint(DEAD, MINIMUM_SHARES);
         emit BatchProcessed(id, minted, burned, b.out0, b.out1);
     }
 
     function _distributeReserve(uint160 mark) internal {
         uint256 n;
         for (uint8 i; i < MAX_CURATORS; i++) {
-            if (curators[i].active) n++;
+            if (curators[i].active && !curators[i].frozen) n++;
         }
         if (n == 0) return;
         // Only what's above the anchor's share of NAV goes to curators.
@@ -787,7 +796,7 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
         if (shareValue == 0) return;
         for (uint8 i; i < MAX_CURATORS; i++) {
             Curator storage c = curators[i];
-            if (!c.active) continue;
+            if (!c.active || c.frozen) continue;
             uint256 cap = c.bond * config.bondMultiple;
             uint256 val = _sliceValue(i, mark);
             if (val >= cap) continue;
@@ -864,10 +873,11 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
         out1 += i1;
     }
 
-    /// @dev Add as much of the slice's idle balance to its range as fits at the current price.
+    /// @dev Add as much of the slice's idle balance to its range as fits at the current price. A frozen slice stays
+    ///      parked: enforcement relies on it holding no liquidity.
     function _deploy(uint8 i) internal {
         Curator storage c = curators[i];
-        if (c.tickUpper <= c.tickLower) return;
+        if (c.frozen || c.tickUpper <= c.tickLower) return;
         // Keep 2 wei back per token so rounding up inside the pool never overdraws the slice.
         uint256 a0 = c.idle0 > 2 ? c.idle0 - 2 : 0;
         uint256 a1 = c.idle1 > 2 ? c.idle1 - 2 : 0;

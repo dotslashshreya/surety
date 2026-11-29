@@ -2,6 +2,9 @@
 pragma solidity ^0.8.26;
 
 import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
+import {PoolDonateTest} from "@uniswap/v4-core/src/test/PoolDonateTest.sol";
 
 import {SuretyBase} from "./utils/SuretyBase.sol";
 import {SuretyHook} from "../src/SuretyHook.sol";
@@ -11,6 +14,8 @@ import {SuretyMath} from "../src/libraries/SuretyMath.sol";
 /// @notice M6 attack tests. Each one ends with the attacker no better off, asserted on balances.
 ///         The breaker push (griefing) attack is in SuretyBreaker.t.sol.
 contract SuretyAttacksTest is SuretyBase {
+    using StateLibrary for IPoolManager;
+
     // ---------------------------------------------------------------- helpers
 
 
@@ -38,6 +43,66 @@ contract SuretyAttacksTest is SuretyBase {
             deadline: vm.getBlockTimestamp() + 1
         });
         vm.stopPrank();
+    }
+
+    // ---------------------------------------------------------------- inflation by donation
+
+    /// The ERC-4626 inflation attack. An attacker shrinks the share supply to one share, then donates to the pool,
+    /// which raises the value of that share. The next deposit's shares round down, ideally to zero, and the attacker
+    /// redeems the victim's money. The hook is the pool's only LP, so a donation lands in the vault.
+    function test_inflation_donationCannotStealDeposit() public {
+        _register(careful, 20 ether, -6000, 6000);
+        PoolDonateTest donor = new PoolDonateTest(poolManager);
+        vm.startPrank(bob);
+        token0.approve(address(donor), type(uint256).max);
+        token1.approve(address(donor), type(uint256).max);
+        vm.stopPrank();
+        uint256 bob0 = token0.balanceOf(bob);
+        uint256 bob1 = token1.balanceOf(bob);
+
+        // Seed with dust, then withdraw all but one share.
+        _deposit(bob, 1e9, 1e9);
+        _roll();
+        vm.prank(bob);
+        hook.claim(1);
+        uint256 dust = shares.balanceOf(bob) - 1;
+        vm.prank(bob);
+        hook.requestWithdraw(dust);
+        _roll();
+        vm.prank(bob);
+        hook.claim(2);
+        assertEq(shares.balanceOf(bob), 1, "the attacker holds a single share");
+        assertGt(poolManager.getLiquidity(poolId), 0, "precondition: donate needs liquidity in range");
+
+        uint256 batch = hook.openBatch();
+        _deposit(alice, 100 ether, 100 ether);
+        vm.prank(bob);
+        donor.donate(poolKey, 1_000 ether, 1_000 ether, Constants.ZERO_BYTES);
+        _roll();
+        vm.prank(alice);
+        hook.claim(batch);
+
+        uint160 px = _shortTwapPrice();
+        uint256 deposited = ScoreLib.value(100 ether, 100 ether, px);
+        uint256 worth = hook.navAt(px) * shares.balanceOf(alice) / shares.totalSupply();
+        assertGe(worth, deposited * 999 / 1000, "the victim keeps at least 99.9% of the deposit");
+
+        // The attacker takes out everything it can and ends no richer than it began.
+        uint256 left = shares.balanceOf(bob);
+        if (left > 0) {
+            uint256 id = hook.openBatch();
+            vm.prank(bob);
+            hook.requestWithdraw(left);
+            _roll();
+            vm.prank(bob);
+            hook.claim(id);
+        }
+        assertLe(
+            ScoreLib.value(token0.balanceOf(bob), token1.balanceOf(bob), px),
+            ScoreLib.value(bob0, bob1, px),
+            "the attacker gets back no more than it put in"
+        );
+        _assertClaimsMatch();
     }
 
     // ---------------------------------------------------------------- deposit timing

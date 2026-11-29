@@ -65,6 +65,36 @@ contract SuretyBreakerTest is SuretyBase {
         _assertClaimsMatch();
     }
 
+    /// Found by the invariant suite. The breaker can trip after an epoch ends but before anyone calls settle(): the
+    /// swap that scores the old epoch then checks the new one. settle() must leave that slice parked, give it no new
+    /// capital, and the next epoch end must return all of it to depositors.
+    function test_freezeBeforeSettle_isNotUndoneByReallocation() public {
+        _bootstrap();
+        _deposit(bob, 40 ether, 40 ether); // new money that the next settle() hands out
+        vm.warp(hook.epochEnd() - 30);
+        _swap(true, SHOCK); // too late to move the epoch average much
+        vm.warp(hook.epochEnd() + 6 minutes);
+        _swap(true, 1e12); // scores the epoch, then trips the breaker against the new mark
+        assertTrue(_frozen(RECKLESS), "precondition: frozen");
+        assertTrue(hook.reallocPending(), "precondition: settle() has not run");
+        uint160 mark = hook.markSqrtPrice();
+        uint256 parked = hook.sliceValue(RECKLESS, mark);
+
+        vm.prank(keeper);
+        hook.settle();
+        assertTrue(_frozen(RECKLESS));
+        assertEq(hook.curatorAt(RECKLESS).liquidity, 0, "the frozen slice stays out of the pool");
+        assertLe(hook.sliceValue(RECKLESS, mark), parked, "and gets no new capital");
+        _assertClaimsMatch();
+
+        _roll();
+        SuretyHook.Curator memory r = hook.curatorAt(RECKLESS);
+        assertFalse(r.active);
+        assertTrue(r.needsRearm);
+        assertEq(uint256(r.liquidity) + r.idle0 + r.idle1, 0, "all of the slice went back to depositors");
+        _assertClaimsMatch();
+    }
+
     /// Trip exactly at X = 5%: 4.9% below the benchmark stays live, 5.1% freezes.
     function test_threshold() public {
         _bootstrap();

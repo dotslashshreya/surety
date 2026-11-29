@@ -55,19 +55,18 @@ contract SuretyFlowsTest is SuretyBase {
         _roll();
         vm.prank(alice);
         (, uint256 o0, uint256 o1) = hook.claim(id);
-        assertApproxEqAbs(o0 + o1, 200 ether, 1e6, "got everything back");
-        assertEq(shares.totalSupply(), 0);
+        assertApproxEqAbs(o0 + o1, 200 ether - 1e6, 100, "got everything but what the dead shares hold");
+        assertEq(shares.totalSupply(), 1e6, "only the dead shares are left");
         (,, uint256 sharePrice) = hook.epochInfo();
-        assertEq(sharePrice, 1e18, "empty vault quotes a share price of 1");
-        assertEq(hook.curatorAt(0).liquidity + hook.curatorAt(1).liquidity, 0, "every slice emptied");
-        assertEq(hook.anchorLiquidity(), 0, "anchor emptied");
+        assertApproxEqRel(sharePrice, 1e18, 1e14, "the leftover dust still quotes a share price of 1");
+        assertApproxEqAbs(hook.totalValue(), 1e6, 100, "only the dead shares' dust is still invested");
 
         uint256 id2 = hook.openBatch();
         _deposit(bob, 10 ether, 10 ether);
         _roll();
         vm.prank(bob);
         (uint256 got,,) = hook.claim(id2);
-        assertEq(got, 20 ether);
+        assertApproxEqRel(got, 20 ether, 1e14, "priced 1:1 again");
         _assertClaimsMatch();
     }
 

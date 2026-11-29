@@ -8,7 +8,9 @@ slither . --filter-paths "lib/|test/|script/" --exclude-dependencies
 
 **Result:** 65 findings on the first run. Four were fixed. The remaining 61 are explained below. None is an exploitable issue.
 
-Slither is one layer of evidence. The stronger evidence is in the test suite: 7 invariants over thousands of random actions, 6 attack tests that each end with the attacker no better off, and rounding fuzz tests (see the main README).
+Slither is one layer of evidence. The stronger evidence is in the test suite: 8 invariants over thousands of random actions, 7 attack tests that each end with the attacker no better off, and rounding fuzz tests (see the main README).
+
+**Re-run** after the share-inflation and frozen-slice fixes: 61 findings, the same ones explained below, none new.
 
 ## Fixed
 

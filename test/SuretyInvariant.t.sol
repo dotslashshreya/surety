@@ -1,20 +1,31 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {PoolDonateTest} from "@uniswap/v4-core/src/test/PoolDonateTest.sol";
+
 import {SuretyBase} from "./utils/SuretyBase.sol";
 import {SuretyHandler} from "./utils/SuretyHandler.sol";
 import {SuretyHook} from "../src/SuretyHook.sol";
 
-/// @notice M6 invariant suite. A handler fires random deposits, withdrawals, claims, swaps, time warps, range moves
-///         and settlements at a live pool; after every sequence, these must still hold.
+/// @notice M6 invariant suite. A handler fires random deposits, withdrawals, claims, swaps, time warps, range moves,
+///         settlements, curator registrations, top-ups, exits, bond claims and donations at a live pool; after every
+///         call, these must still hold.
 contract SuretyInvariantTest is SuretyBase {
     SuretyHandler handler;
 
     function setUp() public override {
         super.setUp();
         _bootstrap();
+        address third = makeAddr("third");
+        token0.mint(third, 1_000_000 ether);
+        token1.mint(third, 1_000_000 ether);
+        vm.startPrank(third);
+        token0.approve(address(hook), type(uint256).max);
+        token1.approve(address(hook), type(uint256).max);
+        vm.stopPrank();
+        PoolDonateTest donor = new PoolDonateTest(poolManager);
         handler = new SuretyHandler(
-            hook, swapRouter, token0, token1, poolKey, [alice, bob], [careful, reckless]
+            hook, swapRouter, token0, token1, poolKey, [alice, bob], [careful, reckless, third], donor
         );
         token0.mint(address(handler), 1_000_000 ether);
         token1.mint(address(handler), 1_000_000 ether);
@@ -48,10 +59,14 @@ contract SuretyInvariantTest is SuretyBase {
         assertLe(token1.balanceOf(address(hook)), e1 + 1000, "token1 unaccounted");
     }
 
-    /// 3. Bonds only ever go down (no top-ups here), so no slash can exceed a bond or create value.
-    function invariant_bondsNeverIncrease() public view {
-        assertLe(hook.curatorAt(0).bond, 20 ether);
-        assertLe(hook.curatorAt(1).bond, 20 ether);
+    /// 3. A bond never exceeds what its curator posted less what it took back: outside the curator's own actions only a
+    ///    slash changes a bond, and only downwards.
+    function invariant_bondNeverExceedsPostedMinusClaimed() public view {
+        for (uint256 i; i < 3; i++) {
+            address c = handler.curatorAddrs(i);
+            (uint256 bond,,,) = hook.curatorState(c);
+            assertLe(bond, handler.posted(c) - handler.bondClaimed(c));
+        }
     }
 
     /// 4. The breaker never changes a bond.
@@ -75,11 +90,26 @@ contract SuretyInvariantTest is SuretyBase {
         assertLe(hook.epochStart(), vm.getBlockTimestamp());
     }
 
+    /// 8. A frozen slice is out of the pool, and a curator without a slice holds none of the depositors' capital.
+    function invariant_parkedSlicesStayParked() public view {
+        for (uint8 i; i < 3; i++) {
+            SuretyHook.Curator memory c = hook.curatorAt(i);
+            if (c.frozen) assertEq(c.liquidity, 0, "frozen slice in the pool");
+            if (!c.active) assertEq(uint256(c.liquidity) + c.idle0 + c.idle1, 0, "capital left with no slice");
+        }
+    }
+
     /// Coverage tally: summed over every run in a sequence, so a run that never settles is visible in the log.
     function afterInvariant() external {
         assertGt(handler.calls(), 0, "the handler did something");
+        assertGt(handler.swapsOk(), 0, "a run where every swap failed proves nothing");
         emit log_named_uint("successful settles", handler.settlesOk());
         emit log_named_uint("successful swaps", handler.swapsOk());
         emit log_named_uint("successful claims", handler.claimsOk());
+        emit log_named_uint("registrations", handler.registersOk());
+        emit log_named_uint("bond top-ups", handler.topUpsOk());
+        emit log_named_uint("exits", handler.exitsOk());
+        emit log_named_uint("bonds claimed", handler.bondClaimsOk());
+        emit log_named_uint("donations", handler.donationsOk());
     }
 }

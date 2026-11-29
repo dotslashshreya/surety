@@ -125,6 +125,39 @@ contract SuretyFuzzTest is SuretyBase {
         _assertClaimsMatch();
     }
 
+    /// For any bond and any price move, each curator loses exactly min(shortfall, bond), and the reward pool grows by
+    /// its share of that. A large move can trip the breaker first, so frozen curators are scored here too.
+    function testFuzz_slash_isMinOfShortfallAndBond(uint256 bond, uint256 shock, bool down) public {
+        bond = bound(bond, 1 ether, 30 ether);
+        shock = bound(shock, 1e15, 60 ether);
+        hook.setMaxSettleReward(0); // so settle() doesn't pay the slash's reward share out in the same step
+        _deposit(alice, 100 ether, 100 ether);
+        _register(careful, 20 ether, -6000, 6000);
+        _register(reckless, bond, -300, 300);
+        _roll();
+
+        _swap(down, shock);
+        _hold(6 minutes); // the short TWAP catches up, so settle()'s spot check passes
+        uint256[2] memory before = [hook.curatorAt(0).bond, hook.curatorAt(1).bond];
+        uint256 poolBefore = hook.rewardPool();
+        _roll();
+
+        uint256 rewarded;
+        for (uint8 i; i < 2; i++) {
+            SuretyHook.Curator memory c = hook.curatorAt(i);
+            uint256 taken = before[i] - c.bond;
+            if (c.lastExcess >= 0) {
+                assertEq(taken, 0, "no shortfall, no slash");
+            } else {
+                uint256 shortfall = uint256(-c.lastExcess);
+                assertEq(taken, shortfall < before[i] ? shortfall : before[i], "slash = min(shortfall, bond)");
+            }
+            rewarded += taken * defaultConfig().settleRewardBps / 10_000;
+        }
+        assertEq(hook.rewardPool() - poolBefore, rewarded, "the reward pool takes its share of each slash");
+        _assertClaimsMatch();
+    }
+
     function _rollHeld() internal {
         vm.warp(hook.epochEnd());
         _hold(1 minutes);

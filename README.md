@@ -57,7 +57,7 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 
 ## Tests
 
-121 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
+131 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
 
 | Suite | What it shows |
 |---|---|
@@ -65,14 +65,14 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 | `TwapLib.t.sol` | TWAP rounding, interpolation, the 128-slot ring wrapping around, windows longer than the history; fuzzed: any mean lies between the lowest and highest tick held |
 | `SuretyVault.t.sol` | Vault core, queues, curators, guardrails, capital cap, exit and bond lock |
 | `SuretySettlement.t.sol` | TWAP, in-swap enforcement, slashing, performance fees, reallocation, settle reward |
-| `SuretyBreaker.t.sol` | Shock alone doesn't freeze (TWAP lag); exact 5% threshold; 12 s throttle; price-movement gate; freeze, then slash, then re-arm; anchor keeps the pool liquid with every curator frozen |
+| `SuretyBreaker.t.sol` | Shock alone doesn't freeze (TWAP lag); exact 5% threshold; 12 s throttle; price-movement gate; freeze, then slash, then re-arm; a freeze that lands before `settle()` stays parked; anchor keeps the pool liquid with every curator frozen |
 | `SuretyAttacks.t.sol` | Each attack ends with the attacker no better off (see below) |
-| `SuretyFuzz.t.sol` | Deposit then withdraw never returns more than went in, at price 1 and after a move; any range move is value-neutral; any (tickLower, tickUpper) succeeds or reverts exactly as the guardrails say |
+| `SuretyFuzz.t.sol` | Deposit then withdraw never returns more than went in, at price 1 and after a move; any range move is value-neutral; any (tickLower, tickUpper) succeeds or reverts exactly as the guardrails say; every slash is exactly min(shortfall, bond) |
 | `SuretyAccess.t.sol` | Failure paths: only the hook can mint, burn or move shares; only the PoolManager can call the hook's callbacks and `unlockCallback`; no liquidity from outside; zero amounts, missing approvals and balances; claiming twice pays once |
 | `SuretyFlows.t.sol` | `topUpBond`, exact-output swaps, the last depositor leaving, a freed curator slot reused |
 | `SuretyEvents.t.sol` | All 13 events the frontend reads, with their indexed fields and exact data where it's known |
-| `SuretyBoundaries.t.sol` | The TWAP ring wrapping inside the hook, one second before epoch end, guardrail limits (centre distance, usable ticks, exact minimum width), the rebalance counter reset, the settle-reward cap, a one-token reserve |
-| `SuretyInvariant.t.sol` | 7 invariants over 7,680 random actions per run (deposits, withdrawals, claims, swaps, time, range moves, settlements) |
+| `SuretyBoundaries.t.sol` | The TWAP ring wrapping inside the hook, one second before epoch end, guardrail limits (centre distance, usable ticks, exact minimum width), the rebalance counter reset, the settle-reward cap, a one-token reserve; a loss exactly equal to the bond, an excess of -1 to +5 wei, the price exactly on a range edge |
+| `SuretyInvariant.t.sol` | 8 invariants over 7,680 random actions per run (deposits, withdrawals, claims, swaps, time, range moves, settlements, curator registrations, top-ups, exits, bond claims, donations). Any unexpected revert fails the run |
 | `SuretyGas.t.sol` | The gas table below |
 | `Faucet.t.sol` | The test-token faucet's daily cap, and that only it can mint |
 | `SuretyDashboard.t.sol` | Pins the storage slots and library selectors the dashboard reads |
@@ -86,16 +86,27 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 | Push the price to trip a rival's breaker | The breaker only freezes, and a frozen curator's benchmark stops earning fees at the freeze | `test_griefing_freezeDoesNotCostRivalTheFees_attackerLoses` |
 | Deposit only the token a stale price overvalues | Deposits are priced at the 5-minute TWAP at settlement | `test_depositTiming_oneSidedDepositAfterTrendDoesNotPay` |
 | Sandwich the reallocation | `settle()` refuses to add liquidity while spot is more than about 5% from the 5-minute TWAP | `test_sandwichReallocation_blockedBySpotGuard` |
+| Shrink the share supply to one share, then donate, so the next deposit rounds to zero shares | 1e6 dead shares are minted with the first deposit | `test_inflation_donationCannotStealDeposit` |
 | Empty the pool, then set a fake price for free | The full-range anchor is never frozen, so moving the price always costs real money | `test_allCuratorsFrozen_poolStillHasLiquidity` |
+
+**Heavy run** (`FOUNDRY_PROFILE=ci forge test`, about 7 minutes including the compile, all passing): the 8 invariants checked over 128,000 random calls (512 runs × depth 250), and fuzz tests at 10,000 runs (one, a full price-move round trip, is held at 48).
 
 **Invariants:**
 1. ERC-6909 claims equal the books.
 2. The ERC20 balance equals queued deposits plus unclaimed withdrawals.
-3. Bonds never increase.
+3. A bond never exceeds what its curator posted less what it took back.
 4. The breaker never changes a bond.
 5. Settlement happens at most once per epoch.
 6. Capital stays within k × bond after reallocation.
 7. The epoch clock stays consistent.
+8. A frozen slice is out of the pool, and a curator without a slice holds none of the depositors' capital.
+
+## Attacks we found and closed
+
+Both were found by tests written to look for gaps, and each has a test that failed before its fix.
+
+- **Share inflation by donation.** The pool accepts donations, and the vault is its only LP. With the supply shrunk to one share, a donation made the next deposit of 200 tokens mint **zero** shares. Fixed with 1e6 dead shares on the first mint.
+- **A freeze undone by `settle()`.** The breaker can trip after an epoch ends but before anyone calls `settle()`. The reallocation then put the frozen slice back into the pool, and the next epoch end dropped that capital out of the vault's books. Found by the invariant suite once it registered, exited and claimed curators. A frozen slice now gets no capital and is never redeployed.
 
 ## Gas
 
@@ -109,7 +120,7 @@ Each figure is the gas of one call, measured cold as in a real transaction. The 
 | Swap that runs the full breaker check | 290,394 | after a move of 0.2% or more, or every 5 minutes |
 | Swap that ends an epoch (scoring, slashing, fees) | 571,279 | once per epoch |
 | Swap that trips the breaker | 437,498 | rare |
-| `settle()` with reallocation | 591,163 | once per epoch, paid from slashed bonds |
+| `settle()` with reallocation | 591,399 | once per epoch, paid from slashed bonds |
 
 ## Run it locally
 

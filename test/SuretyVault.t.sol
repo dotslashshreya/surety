@@ -40,6 +40,7 @@ contract SuretyVaultTest is SuretyBase {
     function test_bootstrap_deploysCapitalAndMintsShares() public {
         _bootstrap();
         assertEq(shares.balanceOf(alice), 200 ether, "first deposit priced 1:1 at P=1");
+        assertEq(shares.balanceOf(address(0xdEaD)), 1e6, "dead shares, minted once with the first deposit");
         SuretyHook.Curator memory c = hook.curatorAt(0);
         SuretyHook.Curator memory r = hook.curatorAt(1);
         assertTrue(c.active && r.active);
@@ -70,7 +71,7 @@ contract SuretyVaultTest is SuretyBase {
         uint256 got0 = token0.balanceOf(alice) - b0;
         uint256 got1 = token1.balanceOf(alice) - b1;
         assertApproxEqRel(got0 + got1, 50 ether, 1e14, "quarter of value back");
-        assertEq(shares.totalSupply(), 150 ether);
+        assertEq(shares.totalSupply(), 150 ether + 1e6, "plus the dead shares");
         _assertClaimsMatch();
     }
 

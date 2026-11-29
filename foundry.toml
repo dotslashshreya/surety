@@ -18,7 +18,16 @@ lint_on_build = false
 [invariant]
 runs = 64
 depth = 120
-fail_on_revert = false
+fail_on_revert = true
 
 [fuzz]
 runs = 256
+
+# The heavier runs behind the numbers quoted in the README: FOUNDRY_PROFILE=ci forge test. CI keeps the default.
+[profile.ci.invariant]
+runs = 512
+depth = 250
+fail_on_revert = true
+
+[profile.ci.fuzz]
+runs = 10000
