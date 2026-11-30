@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {Vm} from "forge-std/Vm.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
-import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {IPoolManager, SwapParams, ModifyLiquidityParams} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
-import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
+import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
+import {PoolId} from "@uniswap/v4-core/src/types/PoolId.sol";
+import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
+import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
+import {PoolModifyLiquidityTest} from "@uniswap/v4-core/src/test/PoolModifyLiquidityTest.sol";
+import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
 
 import {SuretyBase} from "./utils/SuretyBase.sol";
 import {SuretyHook} from "../src/SuretyHook.sol";
@@ -175,22 +182,328 @@ contract SuretyFuzzTest is SuretyBase {
         if (start != 0) _swapTo(_priceLimitSwapper(), start);
         amount = bound(amount, 1e9, 30 ether);
 
-        MockERC20 paid = zeroForOne ? token0 : token1;
-        uint256 held = paid.balanceOf(address(this));
-        (uint256 depth, uint256 thin0, uint256 thin1) = hook.thinFees();
-        (uint256 g0, uint256 g1) = poolManager.getFeeGrowthGlobals(poolId);
+        GuardSnap memory s = _guardBefore(zeroForOne);
         _swap(zeroForOne, amount);
-        uint256 fee = ((held - paid.balanceOf(address(this))) * FEE + 1e6 - 1) / 1e6;
-        (, uint256 after0, uint256 after1) = hook.thinFees();
-        (uint256 h0, uint256 h1) = poolManager.getFeeGrowthGlobals(poolId);
+        _assertGuarded(s);
+    }
 
-        uint256 grown = zeroForOne ? h0 - g0 : h1 - g1;
-        uint256 leftOut = zeroForOne ? after0 - thin0 : after1 - thin1;
-        uint256 cap = FullMath.mulDivRoundingUp(fee, 1 << 128, depth);
-        assertGt(depth, 0);
-        assertGt(grown, 0, "the swap paid a fee");
-        assertEq(grown - leftOut, grown < cap ? grown : cap, "the benchmark counts min(growth, cap)");
-        assertEq(zeroForOne ? after1 - thin1 : after0 - thin0, 0, "the other token's growth is untouched");
+    /// The same cap for the other kinds of swap: exact output, and exact input stopped early by a price limit 1 to 1200
+    /// ticks away (a partial fill). The fee the guard assumes is computed from what was actually paid in. Exact output
+    /// asks for at most 5 ether: below the curators' ranges only the anchor's ~10 ether of token1 is left, and asking
+    /// for all of it would push the price to the end of the range and overflow the PoolManager's input amount.
+    function testFuzz_benchGrowth_cappedForExactOutputAndPartialFills(
+        uint256 amount,
+        bool zeroForOne,
+        uint256 startSteps,
+        bool exactOut,
+        uint256 limitTicks
+    ) public {
+        _deposit(alice, 100 ether, 100 ether);
+        _register(careful, 20 ether, -300, 300);
+        _register(reckless, 20 ether, -300, 300);
+        _roll();
+        PoolSwapTest swapper = _priceLimitSwapper();
+        int24 start = -30 * int24(int256(bound(startSteps, 0, 40)));
+        if (start != 0) _swapTo(swapper, start);
+
+        SwapParams memory p;
+        p.zeroForOne = zeroForOne;
+        if (exactOut) {
+            p.amountSpecified = int256(bound(amount, 1e9, 5 ether));
+            p.sqrtPriceLimitX96 = zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1;
+        } else {
+            int24 here = TickMath.getTickAtSqrtPrice(_spot());
+            int24 away = int24(int256(bound(limitTicks, 1, 1200)));
+            p.amountSpecified = -int256(bound(amount, 1e9, 30 ether));
+            p.sqrtPriceLimitX96 = TickMath.getSqrtPriceAtTick(zeroForOne ? here - away : here + away);
+        }
+        GuardSnap memory s = _guardBefore(zeroForOne);
+        swapper.swap(poolKey, p, PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}), "");
+        _assertGuarded(s);
+    }
+
+    // ---------------------------------------------------------------- value: settle, other holders, fees, deposits
+
+    /// settle() moves liquidity and processes the queue but never trades, so spot is the same before and after it, and
+    /// at spot nothing it does creates or destroys value: the vault after is the vault before, plus deposits, minus
+    /// withdrawals, plus the depositors' part of any slash. Half the runs score the epoch in a swap first, so settle()
+    /// only reallocates; the other half score it inside settle().
+    /// forge-config: default.fuzz.runs = 64
+    function testFuzz_settle_neitherCreatesNorDestroysValue(
+        uint256 a0,
+        uint256 a1,
+        uint256 pct,
+        uint256 shock,
+        bool down,
+        bool scoreInSwap
+    ) public {
+        _bootstrap();
+        _joinAs(bob, 50 ether, 50 ether);
+        vm.warp(vm.getBlockTimestamp() + 60);
+        _swap(down, bound(shock, 1e9, 40 ether));
+        _hold(6 minutes);
+
+        uint256 id = hook.openBatch();
+        a0 = bound(a0, 0, 100 ether);
+        a1 = bound(a1, 0, 100 ether);
+        if (a0 + a1 > 0) _deposit(alice, a0, a1);
+        uint256 w = shares.balanceOf(bob) * bound(pct, 0, 100) / 100;
+        if (w > 0) {
+            vm.prank(bob);
+            hook.requestWithdraw(w);
+        }
+
+        vm.warp(hook.epochEnd());
+        if (scoreInSwap) _swap(!down, 1e12);
+        uint160 spot = _spot();
+        uint256 expected = hook.navAt(spot);
+        uint256[2] memory bonds = [hook.curatorAt(0).bond, hook.curatorAt(1).bond];
+        vm.prank(keeper);
+        hook.settle();
+
+        assertEq(_spot(), spot, "settle never trades");
+        for (uint8 i; i < 2; i++) {
+            uint256 slash = bonds[i] - hook.curatorAt(i).bond;
+            expected += slash - slash * 500 / 10_000; // the other 5% funds settle rewards
+        }
+        SuretyHook.Batch memory b = hook.batchAt(id);
+        assertEq(b.processed, a0 + a1 + w > 0, "the batch was processed");
+        expected += ScoreLib.value(b.dep0, b.dep1, spot);
+        expected -= ScoreLib.value(b.out0, b.out1, spot);
+        assertApproxEqAbs(hook.navAt(spot), expected, 10_000, "value after = value before + in - out");
+        _assertClaimsMatch();
+    }
+
+    /// Other depositors coming and going never lowers what your shares are worth. Bob deposits any mix and withdraws
+    /// any part of his shares; alice does nothing. The price sits exactly on a tick away from 1, so the batch price
+    /// (the 5-minute TWAP) is exactly spot. Valued there, alice's shares are worth at least what they are worth after
+    /// the same epoch without bob.
+    function testFuzz_othersComingAndGoing_neverLowersYourShareValue(
+        uint256 a0,
+        uint256 a1,
+        uint256 pct,
+        int256 steps
+    ) public {
+        _bootstrap();
+        _joinAs(bob, 50 ether, 50 ether);
+        // Ticks that are 17 above a multiple of 60 are never a position's edge, so the swap stops exactly there.
+        int24 t = int24(bound(steps, -20, 20)) * SPACING + 17;
+        vm.warp(vm.getBlockTimestamp() + 60);
+        _swapTo(_priceLimitSwapper(), t);
+        assertEq(_tick(), t);
+        uint160 px = TickMath.getSqrtPriceAtTick(t);
+
+        uint256 snap = vm.snapshotState();
+        _roll();
+        uint256 alone = _shareValue(alice, px);
+        vm.revertToState(snap);
+
+        uint256 id = hook.openBatch();
+        a0 = bound(a0, 0, 200 ether);
+        a1 = bound(a1, 0, 200 ether);
+        if (a0 + a1 > 0) _deposit(bob, a0, a1);
+        uint256 w = shares.balanceOf(bob) * bound(pct, 0, 100) / 100;
+        if (w > 0) {
+            vm.prank(bob);
+            hook.requestWithdraw(w);
+        }
+        _roll();
+        if (a0 + a1 + w > 0) assertEq(hook.batchAt(id).sqrtPrice, px, "the batch was priced exactly at spot");
+        assertGe(_shareValue(alice, px) + 100, alone, "bob's batch cost alice nothing");
+        _assertClaimsMatch();
+    }
+
+    /// For any gain, the performance fee is paid as new shares worth exactly φ = 20% of it, to within rounding, so the
+    /// curator gets its fee and the other holders give up no more than that. Both curators may gain.
+    function testFuzz_performanceFee_isWorthExactlyTheFee(uint256 gain, uint256 gain2) public {
+        _bootstrap();
+        uint160 mark = hook.markSqrtPrice();
+        uint256 v0 = hook.sliceValue(0, mark);
+        uint256 v1 = hook.sliceValue(1, mark);
+        gain2 = bound(gain2, 0, v0 - 1);
+        gain = bound(gain, 5, v1 - 1); // 5 wei is the smallest gain that pays a fee
+        // With no trading the price stays put and no fees accrue, so each benchmark is exactly its starting value.
+        hook.setV0(0, v0 - gain2);
+        hook.setV0(1, v1 - gain);
+        uint256 supply = shares.totalSupply();
+        uint256 held = shares.balanceOf(alice);
+
+        vm.recordLogs();
+        _roll();
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(hook.curatorAt(1).lastExcess, int256(gain), "scored with exactly this gain");
+        (bool found, bytes memory data) = _eventData(logs, SuretyHook.EpochSettled.selector);
+        assertTrue(found);
+        (, uint256 nav) = abi.decode(data, (uint160, uint256)); // the value the fees were priced against
+
+        uint256 after_ = shares.totalSupply();
+        uint256 fee0 = gain2 * 2000 / 10_000;
+        uint256 fee1 = gain * 2000 / 10_000;
+        _assertFeeShares(logs, careful, fee0, nav, after_);
+        _assertFeeShares(logs, reckless, fee1, nav, after_);
+        uint256 lost = FullMath.mulDiv(nav, held, supply) - FullMath.mulDiv(nav, held, after_);
+        assertLe(lost, fee0 + fee1 + 1, "alice gives up no more than the fees");
+    }
+
+    /// @dev `curator` was paid `fee` (20% of its gain) in new shares worth that much at `nav`, to within rounding.
+    function _assertFeeShares(Vm.Log[] memory logs, address curator, uint256 fee, uint256 nav, uint256 supply)
+        internal
+        view
+    {
+        (bool paid, bytes memory d) = _eventFor(logs, SuretyHook.PerformanceFeePaid.selector, curator);
+        assertEq(paid, fee > 0);
+        if (!paid) return;
+        (uint256 value, uint256 s) = abi.decode(d, (uint256, uint256));
+        assertEq(value, fee, "the fee is 20% of the gain");
+        assertEq(shares.balanceOf(curator), s);
+        uint256 worth = FullMath.mulDiv(nav, s, supply);
+        assertLe(worth, fee + 1, "the new shares are worth no more than the fee");
+        assertGe(worth + 3, fee, "and no less, to within rounding");
+    }
+
+    /// The price wanders through the epoch: one to four swaps, either way, of any size, at any time. A deposit of any
+    /// mix is priced at the 5-minute TWAP when settle() runs, not at the epoch's average, so its shares are worth what
+    /// went in at that price: never more, and not meaningfully less.
+    /// forge-config: default.fuzz.runs = 64
+    function testFuzz_depositPricing_followsTheShortTwapAfterAnyPath(uint256 seed, uint256 a0, uint256 a1) public {
+        a0 = bound(a0, 0, 50 ether);
+        a1 = bound(a1, 0, 50 ether);
+        vm.assume(a0 + a1 >= 1e9);
+        _bootstrap();
+        uint256 id = hook.openBatch();
+        _deposit(bob, a0, a1);
+
+        uint256 n = 1 + seed % 4;
+        for (uint256 i; i < n; i++) {
+            uint256 r = uint256(keccak256(abi.encode(seed, i)));
+            uint256 left = hook.epochEnd() - vm.getBlockTimestamp();
+            if (left < 3) break;
+            vm.warp(vm.getBlockTimestamp() + 1 + r % (left - 2));
+            _swap(r >> 255 == 1, bound(r >> 8, 1 ether, 40 ether));
+        }
+        vm.warp(hook.epochEnd());
+        _hold(6 minutes); // the first swap scores the epoch; the TWAP settles on wherever the path ended
+        vm.prank(keeper);
+        hook.settle();
+        vm.prank(bob);
+        hook.claim(id);
+
+        uint160 px = hook.batchAt(id).sqrtPrice;
+        uint256 fair = ScoreLib.value(a0, a1, px);
+        uint256 got = _shareValue(bob, px);
+        assertLe(got, fair + fair / 1e5 + 1e6, "worth no more than the deposit at the 5-minute TWAP");
+        assertGe(got + fair / 1e5 + 1e6, fair, "and the depositor isn't short-changed");
+        _assertClaimsMatch();
+    }
+
+    /// Several depositors in one batch, after a price move: each gets shares in proportion to the value it put in at
+    /// the batch price, those shares are worth that value, and together they never exceed what the batch minted.
+    function testFuzz_batchOfDepositors_getProportionalShares(uint256[6] memory amounts, uint256 shock, bool down)
+        public
+    {
+        _bootstrap();
+        shock = bound(shock, 0, 30 ether);
+        if (shock > 0) {
+            vm.warp(vm.getBlockTimestamp() + 60);
+            _swap(down, shock);
+        }
+        address[3] memory who = [bob, _freshUser("carol"), _freshUser("dave")];
+        uint256[3] memory a0;
+        uint256[3] memory a1;
+        uint256 id = hook.openBatch();
+        for (uint256 i; i < 3; i++) {
+            a0[i] = bound(amounts[2 * i], 0, 30 ether);
+            a1[i] = bound(amounts[2 * i + 1], i == 0 ? 1e9 : 0, 30 ether); // at least one deposit
+            if (a0[i] + a1[i] == 0) continue;
+            vm.startPrank(who[i]);
+            token0.approve(address(hook), type(uint256).max);
+            token1.approve(address(hook), type(uint256).max);
+            hook.deposit(a0[i], a1[i]);
+            vm.stopPrank();
+        }
+        _settleHeld();
+
+        uint256 total;
+        for (uint256 i; i < 3; i++) {
+            if (a0[i] + a1[i] == 0) continue;
+            total += _claimProportional(who[i], id, a0[i], a1[i]);
+        }
+        uint256 minted = hook.batchAt(id).sharesMinted;
+        assertLe(total, minted, "never more than the batch minted");
+        assertLe(minted - total, 6, "at most rounding dust left over");
+        _assertClaimsMatch();
+    }
+
+    /// @dev `who` claims its deposit of (a0, a1) from batch `id`: shares in proportion to the value it put in at the
+    ///      batch price, worth that value.
+    function _claimProportional(address who, uint256 id, uint256 a0, uint256 a1) internal returns (uint256 got) {
+        SuretyHook.Batch memory b = hook.batchAt(id);
+        uint256 value = ScoreLib.value(a0, a1, b.sqrtPrice);
+        vm.prank(who);
+        (got,,) = hook.claim(id);
+        uint256 batchValue = ScoreLib.value(b.dep0, b.dep1, b.sqrtPrice);
+        assertEq(got, FullMath.mulDiv(b.sharesMinted, value, batchValue), "in proportion to value put in");
+        assertApproxEqAbs(_shareValue(who, b.sqrtPrice), value, value / 1e5 + 1e6, "worth what went in");
+    }
+
+    // ---------------------------------------------------------------- valuation against a real pool
+
+    /// The hook values every slice with SuretyMath.livePositionValue: the position's tokens at a price plus the fees it
+    /// hasn't collected. In a plain pool with no hook, for any range, size and price (inside the range, below it or
+    /// above it), removing the position pays out exactly those tokens.
+    function testFuzz_positionValue_matchesWhatThePoolPaysOut(
+        int256 lowerSteps,
+        uint256 widthSteps,
+        uint256 liquidity,
+        int256 via1,
+        int256 via2,
+        int256 end
+    ) public {
+        PoolModifyLiquidityTest lp = new PoolModifyLiquidityTest(poolManager);
+        token0.approve(address(lp), type(uint256).max);
+        token1.approve(address(lp), type(uint256).max);
+        PoolSwapTest swapper = _priceLimitSwapper();
+        PoolKey memory key = PoolKey(currency0, currency1, FEE, SPACING, IHooks(address(0)));
+        PoolId id = key.toId();
+        poolManager.initialize(key, Constants.SQRT_PRICE_1_1);
+        lp.modifyLiquidity(
+            key, ModifyLiquidityParams(TickMath.minUsableTick(SPACING), TickMath.maxUsableTick(SPACING), 100 ether, bytes32(0)), ""
+        );
+
+        int24 tl = int24(bound(lowerSteps, -200, 200)) * SPACING;
+        int24 tu = tl + int24(int256(bound(widthSteps, 1, 100))) * SPACING;
+        int256 liq = int256(bound(liquidity, 1e3, 1e22));
+        bytes32 salt = bytes32(uint256(7));
+        lp.modifyLiquidity(key, ModifyLiquidityParams(tl, tu, liq, salt), "");
+
+        // Trade through the range so it earns fees, then stop anywhere.
+        _swapKeyTo(swapper, key, int24(bound(via1, tl - 600, tu + 600)));
+        _swapKeyTo(swapper, key, int24(bound(via2, tl - 600, tu + 600)));
+        _swapKeyTo(swapper, key, int24(bound(end, -100_000, 100_000)));
+
+        (uint160 sqrtP,,,) = poolManager.getSlot0(id);
+        uint256 valued = SuretyMath.livePositionValue(poolManager, id, address(lp), tl, tu, salt, 0, 0, sqrtP);
+        (uint128 l, uint256 last0, uint256 last1) = poolManager.getPositionInfo(id, address(lp), tl, tu, salt);
+        (uint256 in0, uint256 in1) = poolManager.getFeeGrowthInside(id, tl, tu);
+        (uint256 p0, uint256 p1) = ScoreLib.amountsForLiquidity(
+            sqrtP, TickMath.getSqrtPriceAtTick(tl), TickMath.getSqrtPriceAtTick(tu), l
+        );
+        uint256 owed0 = p0 + ScoreLib.feesOwed(l, in0, last0);
+        uint256 owed1 = p1 + ScoreLib.feesOwed(l, in1, last1);
+
+        BalanceDelta out = lp.modifyLiquidity(key, ModifyLiquidityParams(tl, tu, -liq, salt), "");
+        assertEq(uint256(uint128(out.amount0())), owed0, "token0 paid out");
+        assertEq(uint256(uint128(out.amount1())), owed1, "token1 paid out");
+        assertEq(ScoreLib.value(owed0, owed1, sqrtP), valued, "valued at exactly what it pays out");
+    }
+
+    /// @dev `who` deposits and, one settlement later, holds the shares.
+    function _joinAs(address who, uint256 a0, uint256 a1) internal {
+        uint256 id = hook.openBatch();
+        _deposit(who, a0, a1);
+        _roll();
+        vm.prank(who);
+        hook.claim(id);
     }
 
     function _rollHeld() internal {

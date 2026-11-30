@@ -60,22 +60,24 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 
 ## Tests
 
-137 contract tests, all passing (`forge test`), with 99% line, 96% branch and 100% function coverage of the hook, share token and libraries:
+155 contract tests, all passing (`forge test`), with 98% branch, 98% line and 100% function coverage of the hook, share token and libraries. The lines reported as missed are inline assembly, which coverage can't instrument, or calls it misattributes when compiling with `--ir-minimum`; each of them runs in the tests.
 
 | Suite | What it shows |
 |---|---|
 | `ScoreLib.t.sol` | Benchmark maths against a hand calculation, and fuzzed against a real full-range position at any two prices from e^-10 to e^10 |
 | `TwapLib.t.sol` | TWAP rounding, interpolation, the 128-slot ring wrapping around, windows longer than the history; fuzzed: any mean lies between the lowest and highest tick held |
+| `SuretyMath.t.sol` | Liquidity sizing fuzzed against Uniswap's `LiquidityAmounts` at any price, range and amounts: the same answer wherever Uniswap's works, never a revert, never more tokens than offered; the price a hair above a range edge |
 | `SuretyVault.t.sol` | Vault core, queues, curators, guardrails, capital cap, exit and bond lock |
 | `SuretySettlement.t.sol` | TWAP, in-swap enforcement, slashing, performance fees, reallocation, settle reward |
 | `SuretyBreaker.t.sol` | Shock alone doesn't freeze (TWAP lag); exact 5% threshold; 12 s throttle; price-movement gate; freeze, then slash, then re-arm; a freeze that lands before `settle()` stays parked; anchor keeps the pool liquid with every curator frozen |
 | `SuretyAttacks.t.sol` | Ways to game the benchmark and the vault, each stopped or unprofitable (see below) |
-| `SuretyFuzz.t.sol` | Deposit then withdraw never returns more than went in, at price 1 and after a move; any range move is value-neutral; any (tickLower, tickUpper) succeeds or reverts exactly as the guardrails say; every slash is exactly min(shortfall, bond); for any swap the benchmark counts at most the vault-deep cap |
+| `SuretyFuzz.t.sol` | Deposit then withdraw never returns more than went in, at price 1 and after a move; any range move is value-neutral; any (tickLower, tickUpper) succeeds or reverts exactly as the guardrails say; every slash is exactly min(shortfall, bond); for any swap, exact-output swaps and partial fills included, the benchmark counts at most the vault-deep cap; `settle()` neither creates nor destroys value; other depositors coming and going never lower your shares' value; a performance fee is worth exactly 20% of the gain; after any random price path a deposit is priced at the 5-minute TWAP; depositors sharing a batch get shares in proportion; the hook's position valuation equals what a real pool pays out, for any range, size and price |
 | `SuretyAccess.t.sol` | Failure paths: only the hook can mint, burn or move shares; only the PoolManager can call the hook's callbacks and `unlockCallback`; no liquidity from outside; zero amounts, missing approvals and balances; claiming twice pays once; donations are refused |
 | `SuretyFlows.t.sol` | `topUpBond`, exact-output swaps, the last depositor leaving, a freed curator slot reused |
 | `SuretyEvents.t.sol` | All 13 events the frontend reads, with their indexed fields and exact data where it's known |
 | `SuretyBoundaries.t.sol` | The TWAP ring wrapping inside the hook, one second before epoch end, guardrail limits (centre distance, usable ticks, exact minimum width), the rebalance counter reset, the settle-reward cap, a one-token reserve; a loss exactly equal to the bond, an excess of -1 to +5 wei, the price exactly on a range edge |
-| `SuretyInvariant.t.sol` | 8 invariants over 7,680 random actions per run (deposits, withdrawals, claims, swaps, time, range moves, settlements, curator registrations, top-ups, exits, bond claims, and donation attempts, which must all be refused). Any unexpected revert fails the run |
+| `SuretyCorners.t.sol` | Uniswap's protocol fee switched on; a five-epoch idle gap, scored as if on time; prices near both ends of the tick range; the price a hair inside a range edge; a fee bigger than the vault (reachable only with a fee setting above 100%); an anchor that 1 wei can't fund; the share price before any deposit; a curator frozen on its way out |
+| `SuretyInvariant.t.sol` | 11 invariants over 7,680 random actions per run (deposits, withdrawals, claims, swaps, time, range moves, settlements, curator registrations, top-ups, exits, bond claims, and donation attempts, which must all be refused). Any unexpected revert fails the run. After every run, everyone leaves: each holder withdraws every share and gets its share of the vault, and each curator gets its bond back |
 | `SuretyGas.t.sol` | The gas table below |
 | `Faucet.t.sol` | The test-token faucet's daily cap, and that only it can mint |
 | `SuretyDashboard.t.sol` | Pins the storage slots (curators, epoch fee growth, benchmark guard) and library selectors the dashboard reads |
@@ -93,7 +95,7 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 | Trade while every curator is out of range, to inflate their benchmarks and slashes | Each swap counts at most as if the pool were as deep as the whole vault | `test_washTradingInThinPool_addsLessThanItCosts`, `test_washTradingAcrossARangeEdge_addsLessThanItCosts` |
 | Empty the pool, then set a fake price for free | The full-range anchor is never frozen, so moving the price always costs real money | `test_allCuratorsFrozen_poolStillHasLiquidity` |
 
-**Heavy run** (`FOUNDRY_PROFILE=ci forge test`, about 7 minutes including the compile, all passing): the 8 invariants checked over 128,000 random calls (512 runs × depth 250), and fuzz tests at 10,000 runs (one, a full price-move round trip, is held at 48).
+**Heavy run** (`FOUNDRY_PROFILE=ci forge test`, about 7 minutes including the compile, all passing): the 11 invariants checked over 128,000 random calls (512 runs × depth 250), with everyone leaving at the end of each of the 512 runs, and fuzz tests at 10,000 runs (three that replay whole epochs are held at 48 or 64).
 
 **Invariants:**
 1. ERC-6909 claims equal the books.
@@ -104,6 +106,11 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 6. Capital stays within k × bond after reallocation.
 7. The epoch clock stays consistent.
 8. A frozen slice is out of the pool, and a curator without a slice holds none of the depositors' capital.
+9. `settle()` never creates or destroys value: valued at spot, which it can't move, the vault after it is the vault before, plus deposits, minus withdrawals, plus the depositors' part of any slash, to within a few wei.
+10. The share price never falls from rounding: checked on every `settle()` that only reallocates, at spot when it pays withdrawals and at the 5-minute TWAP when it takes deposits.
+11. A curator's own actions (register, top up, move its range, exit, claim its bond) change nothing outside its own slot, and leave the vault's value unchanged to within rounding.
+
+And after every run, from whatever state it left: everyone can leave, and gets what they are owed.
 
 ## Attacks we found and closed
 
@@ -112,6 +119,7 @@ Each was found by testing or review, and each has a test that failed without its
 - **Share inflation by donation.** The pool accepted donations, and the vault is its only LP. With the supply shrunk to one share, a donation made the next deposit of 200 tokens mint **zero** shares. Fixed with 1e6 dead shares on the first mint; donations are now refused as well.
 - **A freeze undone by `settle()`.** The breaker can trip after an epoch ends but before anyone calls `settle()`. The reallocation then put the frozen slice back into the pool, and the next epoch end dropped that capital out of the vault's books. Found by the invariant suite once it registered, exited and claimed curators. A frozen slice now gets no capital and is never redeployed.
 - **Benchmarks inflated through a thin pool.** With both curators' ranges just out of the price, wash trading or a donation added **nine times** its cost to their slashes (seven times when the trades crossed in from a range). The slashes go to depositors, so it paid anyone holding over about 6% of the vault. With the guard the same scenarios give 0.90 and 0.70.
+- **A settlement blocked by a price a hair inside a range.** The hook sized liquidity with Uniswap's `LiquidityAmounts`, which works out the liquidity each token could fund and reverts if either figure overflows 128 bits, even though only the smaller one is used. With the price one unit of sqrt price above a curator's lower edge, the token1 figure overflows, so anyone could make `settle()` revert with one price-limited swap just before it. The same happened with ordinary deposits at prices near the ends of the tick range. No funds were at risk, but reallocation and the queued deposits and withdrawals had to wait. Liquidity sizing now saturates instead of reverting and otherwise gives Uniswap's answer. Found by the corner tests.
 
 ## Gas
 
@@ -125,7 +133,7 @@ Each figure is the gas of one call, measured cold as in a real transaction. The 
 | Swap that runs the full breaker check | 304,632 | after a move of 0.2% or more, or every 5 minutes |
 | Swap that ends an epoch (scoring, slashing, fees) | 587,608 | once per epoch |
 | Swap that trips the breaker | 451,736 | rare |
-| `settle()` with reallocation | 604,213 | once per epoch, paid from slashed bonds |
+| `settle()` with reallocation | 604,216 | once per epoch, paid from slashed bonds |
 
 ## Run it locally
 
@@ -191,7 +199,7 @@ Compiling with `via_ir` takes a few minutes. Tests use `vm.getBlockTimestamp()` 
 
 ## Static analysis
 
-Slither 0.11.6 on `src/`: 67 findings on the current code, all explained in [audit/README.md](audit/README.md); four found on the first run were fixed. None is exploitable; the two marked High are a known false positive on modulo arithmetic.
+Slither 0.11.6 on `src/`: 68 findings on the current code, all explained in [audit/README.md](audit/README.md); four found on the first run were fixed. None is exploitable; the two marked High are a known false positive on modulo arithmetic.
 
 ## Known limitations
 

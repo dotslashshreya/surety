@@ -6,17 +6,18 @@ import {PoolDonateTest} from "@uniswap/v4-core/src/test/PoolDonateTest.sol";
 import {SuretyBase} from "./utils/SuretyBase.sol";
 import {SuretyHandler} from "./utils/SuretyHandler.sol";
 import {SuretyHook} from "../src/SuretyHook.sol";
+import {ScoreLib} from "../src/libraries/ScoreLib.sol";
 
 /// @notice M6 invariant suite. A handler fires random deposits, withdrawals, claims, swaps, time warps, range moves,
 ///         settlements, curator registrations, top-ups, exits, bond claims and donation attempts at a live pool; after every
-///         call, these must still hold.
+///         call, these must still hold. After each run, everyone leaves (see afterInvariant).
 contract SuretyInvariantTest is SuretyBase {
     SuretyHandler handler;
+    address third = makeAddr("third");
 
     function setUp() public override {
         super.setUp();
         _bootstrap();
-        address third = makeAddr("third");
         token0.mint(third, 1_000_000 ether);
         token1.mint(third, 1_000_000 ether);
         vm.startPrank(third);
@@ -99,7 +100,29 @@ contract SuretyInvariantTest is SuretyBase {
         }
     }
 
-    /// Coverage tally: summed over every run in a sequence, so a run that never settles is visible in the log.
+    /// 9. settle() never creates or destroys value. Valued at spot, which settle() can't move, the vault after it is the
+    ///    vault before, plus deposits, minus withdrawals, plus the depositors' part of any slash, to within rounding
+    ///    (100 wei of each token, valued at spot).
+    function invariant_settleConservesValue() public view {
+        assertFalse(handler.settleValueBroken());
+    }
+
+    /// 10. Spec invariant 6: the share price never falls from rounding. Checked on every settle() that only
+    ///     reallocates: at spot when it pays withdrawals, at the 5-minute TWAP when it also takes deposits.
+    function invariant_sharePriceNeverFallsFromRounding() public view {
+        assertFalse(handler.sharePriceFell());
+    }
+
+    /// 11. Spec invariant 7: a curator's own actions (register, top up, set its range, exit, claim its bond) change
+    ///     nothing outside its own slot, and the vault keeps its value to within rounding.
+    function invariant_curatorActionsStayInTheirSlice() public view {
+        assertFalse(handler.curatorTouchedOthers(), "touched another slot or the vault's balances");
+        assertFalse(handler.curatorChangedValue(), "changed the vault's value");
+    }
+
+    /// After every run, from whatever state it left: everyone can leave. Curators exit, every holder (depositors and
+    /// curators holding fee shares) withdraws every share and gets its share of the vault, and every curator gets back
+    /// what is left of its bond. Nothing is stuck. Also tallies the run, summed over the whole sequence.
     function afterInvariant() external {
         assertGt(handler.calls(), 0, "the handler did something");
         // A random run may pick no swap at all; one that tried and never managed one proves nothing.
@@ -112,5 +135,53 @@ contract SuretyInvariantTest is SuretyBase {
         emit log_named_uint("exits", handler.exitsOk());
         emit log_named_uint("bonds claimed", handler.bondClaimsOk());
         emit log_named_uint("donations refused", handler.donationsRefused());
+        emit log_named_uint("settles checked for value", handler.settleChecks());
+        emit log_named_uint("largest settle drift (wei)", handler.maxSettleDrift());
+        emit log_named_uint("share price checks", handler.sharePriceChecks());
+        emit log_named_uint("curator actions checked", handler.curatorChecks());
+        _everyoneLeaves();
+    }
+
+    function _everyoneLeaves() internal {
+        // Two settlements process every request made during the run; then claim them all.
+        _settleHeld();
+        _settleHeld();
+        handler.claimAll();
+
+        uint256[3] memory bonds;
+        address[3] memory owners;
+        for (uint8 i; i < 3; i++) {
+            owners[i] = hook.curatorAt(i).owner;
+            if (owners[i] == address(0)) continue;
+            vm.prank(owners[i]);
+            hook.exitCurator();
+        }
+
+        address[] memory holders = new address[](5);
+        (holders[0], holders[1], holders[2], holders[3], holders[4]) = (alice, bob, careful, reckless, third);
+        // The first round also scores the epoch the curators left in, which may pay them fees in new shares; the
+        // second round takes those out, and by then the curators' slices are back with depositors.
+        _withdrawAllChecked(holders);
+        _withdrawAllChecked(holders);
+        for (uint256 i; i < holders.length; i++) {
+            assertEq(shares.balanceOf(holders[i]), 0, "every share withdrawn");
+        }
+        // Splitting a batch's shares between its depositors rounds down, leaving a few shares in the hook. A few wei of
+        // value each time, which can be many shares once the share price has fallen.
+        uint256 dust = shares.balanceOf(address(hook));
+        uint160 spot = _spot();
+        assertLe(_shareValue(address(hook), spot), ScoreLib.value(1000, 1000, spot), "only rounding dust unclaimed");
+        assertEq(shares.totalSupply(), 1e6 + dust, "only the dead shares are left");
+
+        for (uint8 i; i < 3; i++) {
+            if (owners[i] == address(0)) continue;
+            bonds[i] = hook.curatorAt(i).bond;
+            assertFalse(hook.curatorAt(i).active, "the exiting slice was returned");
+            uint256 before = token1.balanceOf(owners[i]);
+            vm.prank(owners[i]);
+            hook.claimBond();
+            assertEq(token1.balanceOf(owners[i]) - before, bonds[i], "got back what is left of the bond");
+        }
+        _assertClaimsMatch();
     }
 }

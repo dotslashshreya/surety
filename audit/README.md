@@ -6,11 +6,11 @@
 slither . --filter-paths "lib/|test/|script/" --exclude-dependencies
 ```
 
-**Result:** 65 findings on the first run (2026-11-22); four were fixed. On the current code it reports **67**, all explained below, and none is an exploitable issue. The count now includes the demo faucet and test tokens, added after the first run, and the benchmark guard.
+**Result:** 65 findings on the first run (2026-11-22); four were fixed. On the current code it reports **68**, all explained below, and none is an exploitable issue. The count now includes the demo faucet and test tokens, added after the first run, the benchmark guard, and the overflow-safe liquidity sizing.
 
 The command writes to the terminal. If you add `--json <file>`, name a new file each time: Slither refuses to overwrite an existing report and leaves the old one in place.
 
-Slither is one layer of evidence. The stronger evidence is in the test suite: 8 invariants over thousands of random actions, tests for each way found to game the benchmark, the vault and the breaker, and rounding fuzz tests (see the main README).
+Slither is one layer of evidence. The stronger evidence is in the test suite: 11 invariants over thousands of random actions, with everyone withdrawing at the end of every run, tests for each way found to game the benchmark, the vault and the breaker, and rounding fuzz tests (see the main README).
 
 ## Fixed
 
@@ -36,5 +36,5 @@ These calls go only to `SuretyShares`, the hook's own token, which has no callba
 | **calls-loop** (Low) | 3 | Loops run over at most 3 curators (`MAX_CURATORS`), and the calls go to the trusted PoolManager and the hook's own share token, so a loop can't be made to run long or revert because of an untrusted callee. |
 | **reentrancy-benign / reentrancy-events** (Low) | 7 | Same as reentrancy-no-eth above: events are emitted after trusted PoolManager, share-token or (in the faucet) test-token calls, with no way back in. |
 | **missing-zero-check** (Low) | 2 | The faucet's owner and the test tokens' minter, set once by the deploy script (the minter is the faucet itself). These are demo contracts, not part of the hook. |
-| **assembly** (Informational) | 2 | `tstore`/`tload` in the benchmark guard: the swap's starting fee growth is held in transient storage from `beforeSwap` to `afterSwap`. |
+| **assembly** (Informational) | 3 | `tstore`/`tload` in the benchmark guard: the swap's starting fee growth is held in transient storage from `beforeSwap` to `afterSwap`. And `_mulDivOrMax` in liquidity sizing, which takes the high half of a 512-bit product (as FullMath does) to tell when a figure would overflow, so sizing saturates instead of reverting. |
 | **cyclomatic-complexity** (Informational) | 1 | `_reallocate` has 14 branches because settlement runs as seven ordered steps (anchor, exits, queues, shift, caps, distribution, deploy, reward). Each step is commented in the code and exercised by the settlement, breaker and invariant tests. |

@@ -7,7 +7,6 @@ import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {PoolId} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
 import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
-import {LiquidityAmounts} from "@uniswap/v4-periphery/src/libraries/LiquidityAmounts.sol";
 import {ScoreLib} from "./ScoreLib.sol";
 
 /// @title SuretyMath
@@ -30,6 +29,11 @@ library SuretyMath {
 
     /// @dev Transient slot for the input token's fee growth before a swap. Libraries run in the hook's context.
     bytes32 private constant GROWTH_SLOT = keccak256("surety.growthBeforeSwap");
+
+    uint256 private constant Q96 = 1 << 96;
+    /// @dev 2^100: under the PoolManager's per-tick limit (2^128 / the number of ticks) with four positions on one
+    ///      tick, for any tick spacing.
+    uint256 private constant MAX_LIQUIDITY = 1 << 100;
 
     /// @dev The input token's fee growth: the only one a swap changes. Same slot layout as StateLibrary.
     function _inputGrowth(IPoolManager manager, PoolId poolId, bool zeroForOne) private view returns (uint256) {
@@ -145,15 +149,51 @@ library SuretyMath {
         );
     }
 
-    /// @notice Largest liquidity in [tickLower, tickUpper] that (amount0, amount1) can fund at `sqrtP`.
+    /// @notice Largest liquidity in [tickLower, tickUpper] that (amount0, amount1) can fund at `sqrtP`. Never reverts.
+    /// @dev Uniswap's LiquidityAmounts works out the liquidity each token could fund and reverts if either figure doesn't
+    ///      fit in 128 bits, even though only the smaller one is used. With the price a hair inside a range's edge, or
+    ///      near either end of the tick range, the unused figure overflows, and settle() would revert with it. Here each
+    ///      figure saturates instead, and the result is capped at MAX_LIQUIDITY. Otherwise the answer is Uniswap's.
+    ///      What a slice can't deploy stays idle, as leftovers already do.
     function liquidityFor(uint160 sqrtP, int24 tickLower, int24 tickUpper, uint256 amount0, uint256 amount1)
         public
         pure
         returns (uint128)
     {
-        return LiquidityAmounts.getLiquidityForAmounts(
-            sqrtP, TickMath.getSqrtPriceAtTick(tickLower), TickMath.getSqrtPriceAtTick(tickUpper), amount0, amount1
-        );
+        uint160 sqrtA = TickMath.getSqrtPriceAtTick(tickLower);
+        uint160 sqrtB = TickMath.getSqrtPriceAtTick(tickUpper);
+        uint256 liquidity;
+        if (sqrtP <= sqrtA) {
+            liquidity = _forAmount0(sqrtA, sqrtB, amount0);
+        } else if (sqrtP < sqrtB) {
+            uint256 l0 = _forAmount0(sqrtP, sqrtB, amount0);
+            uint256 l1 = _forAmount1(sqrtA, sqrtP, amount1);
+            liquidity = l0 < l1 ? l0 : l1;
+        } else {
+            liquidity = _forAmount1(sqrtA, sqrtB, amount1);
+        }
+        return uint128(liquidity < MAX_LIQUIDITY ? liquidity : MAX_LIQUIDITY);
+    }
+
+    /// @dev Liquidity `amount0` funds between sqrtA and sqrtB, as LiquidityAmounts.getLiquidityForAmount0.
+    function _forAmount0(uint160 sqrtA, uint160 sqrtB, uint256 amount0) private pure returns (uint256) {
+        return _mulDivOrMax(amount0, FullMath.mulDiv(sqrtA, sqrtB, Q96), sqrtB - sqrtA);
+    }
+
+    /// @dev Liquidity `amount1` funds between sqrtA and sqrtB, as LiquidityAmounts.getLiquidityForAmount1.
+    function _forAmount1(uint160 sqrtA, uint160 sqrtB, uint256 amount1) private pure returns (uint256) {
+        return _mulDivOrMax(amount1, Q96, sqrtB - sqrtA);
+    }
+
+    /// @dev a * b / d rounded down, or type(uint256).max where FullMath.mulDiv would overflow and revert.
+    function _mulDivOrMax(uint256 a, uint256 b, uint256 d) private pure returns (uint256) {
+        uint256 hi; // the high 256 bits of a * b; FullMath.mulDiv needs hi < d
+        assembly ("memory-safe") {
+            let mm := mulmod(a, b, not(0))
+            let lo := mul(a, b)
+            hi := sub(sub(mm, lo), lt(mm, lo))
+        }
+        return hi < d ? FullMath.mulDiv(a, b, d) : type(uint256).max;
     }
 
     /// @notice See ScoreLib.benchmark.

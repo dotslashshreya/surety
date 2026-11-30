@@ -11,6 +11,7 @@ import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {IPoolManager, SwapParams} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
+import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
 import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
 import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
 import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
@@ -19,6 +20,7 @@ import {BaseTest} from "./BaseTest.sol";
 import {SuretyHookHarness} from "./SuretyHookHarness.sol";
 import {SuretyHook} from "../../src/SuretyHook.sol";
 import {SuretyShares} from "../../src/SuretyShares.sol";
+import {ScoreLib} from "../../src/libraries/ScoreLib.sol";
 
 abstract contract SuretyBase is BaseTest {
     using StateLibrary for IPoolManager;
@@ -68,14 +70,19 @@ abstract contract SuretyBase is BaseTest {
         (currency0, currency1) = deployCurrencyPair();
         token0 = MockERC20(Currency.unwrap(currency0));
         token1 = MockERC20(Currency.unwrap(currency1));
+        _deployHook(defaultConfig(), 0x4444);
+    }
 
+    /// @dev Deploy a hook with `cfg` at an address carrying the hook's permission flags (`salt` sets the other bits, so
+    ///      a test can deploy a second one), start its pool at price 1 and give the users' approvals to it.
+    function _deployHook(SuretyHook.Config memory cfg, uint160 salt) internal {
         address flags = address(
             uint160(
                 Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
                     | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.BEFORE_DONATE_FLAG
-            ) ^ (0x4444 << 144)
+            ) ^ (salt << 144)
         );
-        deployCodeTo("SuretyHookHarness.sol:SuretyHookHarness", abi.encode(poolManager, defaultConfig()), flags);
+        deployCodeTo("SuretyHookHarness.sol:SuretyHookHarness", abi.encode(poolManager, cfg), flags);
         hook = SuretyHookHarness(flags);
         shares = hook.shares();
         vm.label(flags, "SuretyHook");
@@ -86,8 +93,10 @@ abstract contract SuretyBase is BaseTest {
 
         address[5] memory users = [alice, bob, careful, reckless, keeper];
         for (uint256 i; i < users.length; i++) {
-            token0.mint(users[i], 1_000_000 ether);
-            token1.mint(users[i], 1_000_000 ether);
+            if (token0.balanceOf(users[i]) == 0) {
+                token0.mint(users[i], 1_000_000 ether);
+                token1.mint(users[i], 1_000_000 ether);
+            }
             vm.startPrank(users[i]);
             token0.approve(address(hook), type(uint256).max);
             token1.approve(address(hook), type(uint256).max);
@@ -118,6 +127,16 @@ abstract contract SuretyBase is BaseTest {
     /// @dev End the current epoch and settle it from `keeper`.
     function _roll() internal {
         _warpToEpochEnd();
+        vm.prank(keeper);
+        hook.settle();
+    }
+
+    /// @dev Settle at or after the epoch's end, holding the price first so that settle()'s spot check passes. The
+    ///      hold's first poke scores the epoch.
+    function _settleHeld() internal {
+        uint256 end = hook.epochEnd();
+        if (vm.getBlockTimestamp() < end) vm.warp(end);
+        _holdSteady(6 minutes);
         vm.prank(keeper);
         hook.settle();
     }
@@ -153,11 +172,16 @@ abstract contract SuretyBase is BaseTest {
 
     /// @dev Swap until the price is exactly at `tick`. Does nothing if it already is.
     function _swapTo(PoolSwapTest swapper, int24 tick) internal {
-        (uint160 sqrtP,,,) = poolManager.getSlot0(poolId);
+        _swapKeyTo(swapper, poolKey, tick);
+    }
+
+    /// @dev The same in any pool.
+    function _swapKeyTo(PoolSwapTest swapper, PoolKey memory key, int24 tick) internal {
+        (uint160 sqrtP,,,) = poolManager.getSlot0(key.toId());
         uint160 limit = TickMath.getSqrtPriceAtTick(tick);
         if (limit == sqrtP) return;
         swapper.swap(
-            poolKey,
+            key,
             SwapParams({zeroForOne: limit < sqrtP, amountSpecified: -1_000_000 ether, sqrtPriceLimitX96: limit}),
             PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
             ""
@@ -166,6 +190,10 @@ abstract contract SuretyBase is BaseTest {
 
     function _tick() internal view returns (int24 tick) {
         (, tick,,) = poolManager.getSlot0(poolId);
+    }
+
+    function _spot() internal view returns (uint160 sqrtP) {
+        (sqrtP,,,) = poolManager.getSlot0(poolId);
     }
 
     /// @dev Hold the current price for `secs`, with a tiny swap every 30 s so the TWAP records it.
@@ -179,6 +207,67 @@ abstract contract SuretyBase is BaseTest {
         }
     }
 
+    PoolSwapTest private poker;
+
+    /// @dev Hold the price where it is for `secs`, poking the pool every 30 s with a swap capped one unit of sqrt price
+    ///      away, alternately down and up. Each poke runs the hook as a live pool would (the first after an epoch's end
+    ///      scores it, and the breaker looks) and records the tick for the TWAP, but can't move the price, however thin
+    ///      the vault or far the price from 1. (_hold's 1e12 wei of each token can be worth very different amounts.)
+    function _holdSteady(uint256 secs) internal {
+        if (address(poker) == address(0)) poker = _priceLimitSwapper();
+        uint256 end = vm.getBlockTimestamp() + secs;
+        bool down = true;
+        while (vm.getBlockTimestamp() < end) {
+            vm.warp(vm.getBlockTimestamp() + 30);
+            uint160 sqrtP = _spot();
+            poker.swap(
+                poolKey,
+                SwapParams({zeroForOne: down, amountSpecified: -1, sqrtPriceLimitX96: down ? sqrtP - 1 : sqrtP + 1}),
+                PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
+                ""
+            );
+            down = !down;
+        }
+    }
+
+    /// @dev What `who`'s vault shares are worth at `sqrtP`.
+    function _shareValue(address who, uint160 sqrtP) internal view returns (uint256) {
+        return FullMath.mulDiv(hook.navAt(sqrtP), shares.balanceOf(who), shares.totalSupply());
+    }
+
+    /// @dev Every address in `who` asks for all its shares back, and the next settlement pays them out. Each must get
+    ///      its share of the vault, valued at spot once the epoch has been scored (the hold's first poke scores it, so
+    ///      performance fees are already minted), to within a few wei of each token. A batch already waiting is
+    ///      settled first.
+    function _withdrawAllChecked(address[] memory who) internal {
+        uint256 open = hook.openBatch();
+        if (open > 1 && !hook.batchAt(open - 1).processed) _settleHeld();
+        uint256 id = hook.openBatch();
+        uint256[] memory asked = new uint256[](who.length);
+        for (uint256 i; i < who.length; i++) {
+            asked[i] = shares.balanceOf(who[i]);
+            if (asked[i] == 0) continue;
+            vm.prank(who[i]);
+            hook.requestWithdraw(asked[i]);
+        }
+        uint256 end = hook.epochEnd();
+        if (vm.getBlockTimestamp() < end) vm.warp(end);
+        _holdSteady(6 minutes);
+        uint160 spot = _spot();
+        uint256 nav = hook.navAt(spot);
+        uint256 supply = shares.totalSupply();
+        uint256 dust = ScoreLib.value(100, 100, spot);
+        vm.prank(keeper);
+        hook.settle();
+        for (uint256 i; i < who.length; i++) {
+            if (asked[i] == 0) continue;
+            vm.prank(who[i]);
+            (, uint256 o0, uint256 o1) = hook.claim(id);
+            uint256 owed = FullMath.mulDiv(nav, asked[i], supply);
+            assertApproxEqAbs(ScoreLib.value(o0, o1, spot), owed, owed / 1e12 + dust, "paid its share of the vault");
+        }
+    }
+
     /// @dev Whether an event with this signature was recorded since vm.recordLogs().
     function _sawEvent(bytes32 sig) internal returns (bool) {
         Vm.Log[] memory logs = vm.getRecordedLogs();
@@ -186,6 +275,29 @@ abstract contract SuretyBase is BaseTest {
             if (logs[i].topics.length > 0 && logs[i].topics[0] == sig) return true;
         }
         return false;
+    }
+
+    /// @dev The data of the first event `sig` in `logs` whose second indexed topic is `curator`.
+    function _eventFor(Vm.Log[] memory logs, bytes32 sig, address curator)
+        internal
+        pure
+        returns (bool, bytes memory)
+    {
+        for (uint256 i; i < logs.length; i++) {
+            Vm.Log memory l = logs[i];
+            if (l.topics.length == 3 && l.topics[0] == sig && l.topics[2] == bytes32(uint256(uint160(curator)))) {
+                return (true, l.data);
+            }
+        }
+        return (false, "");
+    }
+
+    /// @dev The data of the first event `sig` in `logs`.
+    function _eventData(Vm.Log[] memory logs, bytes32 sig) internal pure returns (bool, bytes memory) {
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].topics.length > 0 && logs[i].topics[0] == sig) return (true, logs[i].data);
+        }
+        return (false, "");
     }
 
     /// @dev The exact revert the PoolManager raises when the hook rejects one of its callbacks with `err`.
@@ -211,5 +323,42 @@ abstract contract SuretyBase is BaseTest {
         (uint256 c0, uint256 c1) = hook.accountedClaims();
         assertEq(poolManager.balanceOf(address(hook), currency0.toId()), c0, "claims0 != books");
         assertEq(poolManager.balanceOf(address(hook), currency1.toId()), c1, "claims1 != books");
+    }
+
+    // ------------------------------------------------------------------
+    // Benchmark guard check, shared by the fuzz and corner tests
+    // ------------------------------------------------------------------
+
+    struct GuardSnap {
+        bool zeroForOne;
+        uint256 held;
+        uint256 thin0;
+        uint256 thin1;
+        uint256 g0;
+        uint256 g1;
+    }
+
+    /// @dev Before a swap this contract pays for: what the guard check needs.
+    function _guardBefore(bool zeroForOne) internal view returns (GuardSnap memory s) {
+        s.zeroForOne = zeroForOne;
+        s.held = (zeroForOne ? token0 : token1).balanceOf(address(this));
+        (, s.thin0, s.thin1) = hook.thinFees();
+        (s.g0, s.g1) = poolManager.getFeeGrowthGlobals(poolId);
+    }
+
+    /// @dev After it: the benchmark counted the pool's fee growth, or what the same fee (0.3% of what this contract
+    ///      paid in) would cause in a pool as deep as the whole vault, whichever is less.
+    function _assertGuarded(GuardSnap memory s) internal view {
+        uint256 paid = s.held - (s.zeroForOne ? token0 : token1).balanceOf(address(this));
+        uint256 fee = (paid * FEE + 1e6 - 1) / 1e6;
+        (uint256 depth, uint256 after0, uint256 after1) = hook.thinFees();
+        (uint256 h0, uint256 h1) = poolManager.getFeeGrowthGlobals(poolId);
+        uint256 grown = s.zeroForOne ? h0 - s.g0 : h1 - s.g1;
+        uint256 leftOut = s.zeroForOne ? after0 - s.thin0 : after1 - s.thin1;
+        uint256 cap = FullMath.mulDivRoundingUp(fee, 1 << 128, depth);
+        assertGt(depth, 0);
+        assertGt(grown, 0, "the swap paid a fee");
+        assertEq(grown - leftOut, grown < cap ? grown : cap, "the benchmark counts min(growth, cap)");
+        assertEq(s.zeroForOne ? after1 - s.thin1 : after0 - s.thin0, 0, "the other token's growth is untouched");
     }
 }

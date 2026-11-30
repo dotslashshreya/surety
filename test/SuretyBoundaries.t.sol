@@ -167,20 +167,6 @@ contract SuretyBoundariesTest is SuretyBase {
         assertEq(int256(v1) - int256(b), e, "the epoch was scored with exactly this excess");
     }
 
-    function _eventFor(Vm.Log[] memory logs, bytes32 sig, address curator)
-        internal
-        pure
-        returns (bool, bytes memory)
-    {
-        for (uint256 i; i < logs.length; i++) {
-            Vm.Log memory l = logs[i];
-            if (l.topics.length == 3 && l.topics[0] == sig && l.topics[2] == bytes32(uint256(uint160(curator)))) {
-                return (true, l.data);
-            }
-        }
-        return (false, "");
-    }
-
     function test_lossEqualToBond_takesItAll_thenNothingLeftToClaim() public {
         hook.setMaxSettleReward(0); // so the slash's reward share stays in the pool where it can be read
         _bootstrap();
