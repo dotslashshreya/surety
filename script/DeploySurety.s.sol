@@ -47,19 +47,21 @@ contract DeploySurety is Script, Deployers {
 
         Faucet faucet = new Faucet(deployer);
         bool methIs0 = address(faucet.meth()) < address(faucet.musdc());
+        require(methIs0, "mUSDC must be token1, so bonds are in dollars"); // the faucet places it so
         (Currency c0, Currency c1) = methIs0
             ? (Currency.wrap(address(faucet.meth())), Currency.wrap(address(faucet.musdc())))
             : (Currency.wrap(address(faucet.musdc())), Currency.wrap(address(faucet.meth())));
 
-        // The hook's address must carry its permission bits: mine a CREATE2 salt for it.
+        // The hook's address must carry its permission bits: mine a CREATE2 salt for it. The deployer is the only
+        // address allowed to create its pool, so nobody can take the hook between these two transactions.
         SuretyHook.Config memory cfg = _config(local, methIs0);
         uint160 flags = uint160(
             Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
                 | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.BEFORE_DONATE_FLAG
         );
-        bytes memory args = abi.encode(poolManager, cfg);
+        bytes memory args = abi.encode(poolManager, cfg, deployer);
         (address mined, bytes32 salt) = HookMiner.find(CREATE2_FACTORY, flags, type(SuretyHook).creationCode, args);
-        SuretyHook hook = new SuretyHook{salt: salt}(poolManager, cfg);
+        SuretyHook hook = new SuretyHook{salt: salt}(poolManager, cfg, deployer);
         require(address(hook) == mined, "hook address mismatch");
 
         PoolKey memory key = PoolKey(c0, c1, FEE, SPACING, IHooks(address(hook)));

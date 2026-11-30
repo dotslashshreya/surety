@@ -12,7 +12,7 @@ contract SuretyHookHarness is SuretyHook {
     /// @dev Marks this as a test contract, so `forge build --sizes` doesn't hold it to the 24 KB deploy limit.
     bool public constant IS_TEST = true;
 
-    constructor(IPoolManager pm, Config memory cfg) SuretyHook(pm, cfg) {}
+    constructor(IPoolManager pm, Config memory cfg, address initializer_) SuretyHook(pm, cfg, initializer_) {}
 
     function curatorAt(uint8 i) external view returns (Curator memory) {
         return curators[i];

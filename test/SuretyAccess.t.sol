@@ -101,15 +101,40 @@ contract SuretyAccessTest is SuretyBase {
         hook.topUpBond(0);
     }
 
+    /// Only the address named at deployment can create the hook's pool. Anyone who tries first, say between the
+    /// hook's deployment and the deployer's own initialize, is refused, whatever pool they try; the deployer's
+    /// initialize then goes through as planned.
+    function test_onlyTheDeployerCanCreateThePool() public {
+        address flags = _hookAddress(0x6666);
+        deployCodeTo(
+            "SuretyHookHarness.sol:SuretyHookHarness", abi.encode(poolManager, defaultConfig(), address(this)), flags
+        );
+        SuretyHookHarness fresh = SuretyHookHarness(flags);
+        PoolKey memory planned = PoolKey(currency0, currency1, FEE, SPACING, IHooks(flags));
+        PoolKey memory other = PoolKey(currency0, currency1, 500, 10, IHooks(flags));
+
+        bytes memory refused = _hookError(flags, IHooks.beforeInitialize.selector, SuretyHook.NotInitializer.selector);
+        vm.prank(bob);
+        vm.expectRevert(refused);
+        poolManager.initialize(planned, Constants.SQRT_PRICE_1_1);
+        vm.prank(bob);
+        vm.expectRevert(refused);
+        poolManager.initialize(other, Constants.SQRT_PRICE_1_1);
+        assertFalse(fresh.isPoolBound(), "nothing was bound");
+
+        poolManager.initialize(planned, Constants.SQRT_PRICE_1_1);
+        assertTrue(fresh.isPoolBound());
+        (,, uint24 fee, int24 spacing,) = fresh.poolKey();
+        assertEq(fee, FEE, "bound to the planned pool");
+        assertEq(spacing, SPACING);
+    }
+
     /// Before its pool exists, a hook accepts no deposits, curators or settlements.
     function test_beforePoolExists_reverts() public {
-        address flags = address(
-            uint160(
-                Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
-                    | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.BEFORE_DONATE_FLAG
-            ) ^ (0x5555 << 144)
+        address flags = _hookAddress(0x5555);
+        deployCodeTo(
+            "SuretyHookHarness.sol:SuretyHookHarness", abi.encode(poolManager, defaultConfig(), address(this)), flags
         );
-        deployCodeTo("SuretyHookHarness.sol:SuretyHookHarness", abi.encode(poolManager, defaultConfig()), flags);
         SuretyHookHarness unbound = SuretyHookHarness(flags);
 
         vm.startPrank(alice);

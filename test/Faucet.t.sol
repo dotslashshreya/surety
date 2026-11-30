@@ -57,6 +57,18 @@ contract FaucetTest is Test {
         assertEq(faucet.meth().balanceOf(judge), 1_000 ether);
     }
 
+    /// Whoever deploys the faucet, and from whatever address, mETH sorts below mUSDC: mUSDC is the pool's token1, so
+    /// bonds, slashes and settle rewards are in dollars.
+    function testFuzz_mUsdcIsAlwaysToken1(address deployer) public {
+        vm.assume(deployer != address(0) && deployer.code.length == 0);
+        vm.prank(deployer);
+        Faucet f = new Faucet(owner);
+        assertLt(uint160(address(f.meth())), uint160(address(f.musdc())), "mETH sorts first");
+        assertEq(f.meth().symbol(), "mETH");
+        assertEq(f.musdc().symbol(), "mUSDC");
+        assertEq(f.musdc().minter(), address(f), "still minted only by its faucet");
+    }
+
     /// The cap can't be bypassed by calling the token directly, e.g. from a block explorer.
     function test_tokensMintableOnlyByFaucet() public {
         MockToken meth = faucet.meth();

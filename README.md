@@ -60,7 +60,7 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 
 ## Tests
 
-155 contract tests, all passing (`forge test`), with 98% branch, 98% line and 100% function coverage of the hook, share token and libraries. The lines reported as missed are inline assembly, which coverage can't instrument, or calls it misattributes when compiling with `--ir-minimum`; each of them runs in the tests.
+157 contract tests, all passing (`forge test`), with 98% branch, 98% line and 100% function coverage of the hook, share token and libraries. The lines reported as missed are inline assembly, which coverage can't instrument, or calls it misattributes when compiling with `--ir-minimum`; each of them runs in the tests.
 
 | Suite | What it shows |
 |---|---|
@@ -72,14 +72,14 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 | `SuretyBreaker.t.sol` | Shock alone doesn't freeze (TWAP lag); exact 5% threshold; 12 s throttle; price-movement gate; freeze, then slash, then re-arm; a freeze that lands before `settle()` stays parked; anchor keeps the pool liquid with every curator frozen |
 | `SuretyAttacks.t.sol` | Ways to game the benchmark and the vault, each stopped or unprofitable (see below) |
 | `SuretyFuzz.t.sol` | Deposit then withdraw never returns more than went in, at price 1 and after a move; any range move is value-neutral; any (tickLower, tickUpper) succeeds or reverts exactly as the guardrails say; every slash is exactly min(shortfall, bond); for any swap, exact-output swaps and partial fills included, the benchmark counts at most the vault-deep cap; `settle()` neither creates nor destroys value; other depositors coming and going never lower your shares' value; a performance fee is worth exactly 20% of the gain; after any random price path a deposit is priced at the 5-minute TWAP; depositors sharing a batch get shares in proportion; the hook's position valuation equals what a real pool pays out, for any range, size and price |
-| `SuretyAccess.t.sol` | Failure paths: only the hook can mint, burn or move shares; only the PoolManager can call the hook's callbacks and `unlockCallback`; no liquidity from outside; zero amounts, missing approvals and balances; claiming twice pays once; donations are refused |
+| `SuretyAccess.t.sol` | Failure paths: only the deployer can create the hook's pool, and only one; only the hook can mint, burn or move shares; only the PoolManager can call the hook's callbacks and `unlockCallback`; no liquidity from outside; zero amounts, missing approvals and balances; claiming twice pays once; donations are refused |
 | `SuretyFlows.t.sol` | `topUpBond`, exact-output swaps, the last depositor leaving, a freed curator slot reused |
 | `SuretyEvents.t.sol` | All 13 events the frontend reads, with their indexed fields and exact data where it's known |
 | `SuretyBoundaries.t.sol` | The TWAP ring wrapping inside the hook, one second before epoch end, guardrail limits (centre distance, usable ticks, exact minimum width), the rebalance counter reset, the settle-reward cap, a one-token reserve; a loss exactly equal to the bond, an excess of -1 to +5 wei, the price exactly on a range edge |
 | `SuretyCorners.t.sol` | Uniswap's protocol fee switched on; a five-epoch idle gap, scored as if on time; prices near both ends of the tick range; the price a hair inside a range edge; a fee bigger than the vault (reachable only with a fee setting above 100%); an anchor that 1 wei can't fund; the share price before any deposit; a curator frozen on its way out |
 | `SuretyInvariant.t.sol` | 11 invariants over 7,680 random actions per run (deposits, withdrawals, claims, swaps, time, range moves, settlements, curator registrations, top-ups, exits, bond claims, and donation attempts, which must all be refused). Any unexpected revert fails the run. After every run, everyone leaves: each holder withdraws every share and gets its share of the vault, and each curator gets its bond back |
 | `SuretyGas.t.sol` | The gas table below |
-| `Faucet.t.sol` | The test-token faucet's daily cap, and that only it can mint |
+| `Faucet.t.sol` | The test-token faucet's daily cap, that only it can mint, and that mUSDC always sorts as the pool's token1 (so bonds are in dollars), whoever deploys it |
 | `SuretyDashboard.t.sol` | Pins the storage slots (curators, epoch fee growth, benchmark guard) and library selectors the dashboard reads |
 
 **Attacks and their tests.** The attacker ends no better off, except in the thin-pool row, where the tests show that the extra slash is less than what the attacker spends to cause it (see Known limitations).
@@ -94,6 +94,7 @@ Queued deposits are priced at the 5-minute TWAP when `settle()` processes them, 
 | Shrink the share supply to one share, then donate, so the next deposit rounds to zero shares | The pool refuses donations, and 1e6 dead shares are minted with the first deposit | `test_inflation_donationCannotStealDeposit` |
 | Trade while every curator is out of range, to inflate their benchmarks and slashes | Each swap counts at most as if the pool were as deep as the whole vault | `test_washTradingInThinPool_addsLessThanItCosts`, `test_washTradingAcrossARangeEdge_addsLessThanItCosts` |
 | Empty the pool, then set a fake price for free | The full-range anchor is never frozen, so moving the price always costs real money | `test_allCuratorsFrozen_poolStillHasLiquidity` |
+| Create a pool with the hook before the deployer does, between the hook's deployment and its pool's creation, to take the hook | Only the address named at deployment can create the pool, and the hook binds to one pool only | `test_onlyTheDeployerCanCreateThePool`, `test_secondPool_rejected` |
 
 **Heavy run** (`FOUNDRY_PROFILE=ci forge test`, about 7 minutes including the compile, all passing): the 11 invariants checked over 128,000 random calls (512 runs × depth 250), with everyone leaving at the end of each of the 512 runs, and fuzz tests at 10,000 runs (three that replay whole epochs are held at 48 or 64).
 
@@ -199,7 +200,7 @@ Compiling with `via_ir` takes a few minutes. Tests use `vm.getBlockTimestamp()` 
 
 ## Static analysis
 
-Slither 0.11.6 on `src/`: 68 findings on the current code, all explained in [audit/README.md](audit/README.md); four found on the first run were fixed. None is exploitable; the two marked High are a known false positive on modulo arithmetic.
+Slither 0.11.6 on `src/`: 70 findings on the current code, all explained in [audit/README.md](audit/README.md); four found on the first run were fixed. None is exploitable; the two marked High are a known false positive on modulo arithmetic.
 
 ## Known limitations
 

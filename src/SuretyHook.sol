@@ -127,6 +127,9 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
 
     Config internal config;
     SuretyShares public immutable shares;
+    /// @dev The only address that may create the hook's pool. Otherwise anyone could initialize a pool with the hook
+    ///      between its deployment and the deployer's own initialize, and the hook would be bound to their pool.
+    address internal immutable initializer;
 
     PoolKey public poolKey;
     bool internal poolBound;
@@ -200,17 +203,17 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
     error BondLocked();
     error BatchNotProcessed();
     error CuratorFrozenErr();
+    error NotInitializer();
 
     // ------------------------------------------------------------------
     // Construction and hook permissions
     // ------------------------------------------------------------------
 
-    constructor(IPoolManager _poolManager, Config memory _config)
-        BaseHook(_poolManager)
-
-    {
+    /// @param _initializer The only address allowed to create the hook's pool: the deployer.
+    constructor(IPoolManager _poolManager, Config memory _config, address _initializer) BaseHook(_poolManager) {
         config = _config;
         shares = new SuretyShares();
+        initializer = _initializer;
     }
 
     function getHookPermissions() public pure override returns (Hooks.Permissions memory) {
@@ -238,9 +241,15 @@ contract SuretyHook is BaseHook, IUnlockCallback, ReentrancyGuard {
     // Hook callbacks
     // ------------------------------------------------------------------
 
-    function _beforeInitialize(address, PoolKey calldata key, uint160 sqrtPriceX96) internal override returns (bytes4) {
+    /// @dev Binds the hook to the first pool created with it, which only `initializer` may create. (No need to check
+    ///      that the key names this hook: the PoolManager only ever calls the hook the key names.)
+    function _beforeInitialize(address sender, PoolKey calldata key, uint160 sqrtPriceX96)
+        internal
+        override
+        returns (bytes4)
+    {
         if (poolBound) revert PoolAlreadyBound();
-        if (address(key.hooks) != address(this)) revert InvalidPool();
+        if (sender != initializer) revert NotInitializer();
         poolBound = true;
         poolKey = key;
 

@@ -74,15 +74,11 @@ abstract contract SuretyBase is BaseTest {
     }
 
     /// @dev Deploy a hook with `cfg` at an address carrying the hook's permission flags (`salt` sets the other bits, so
-    ///      a test can deploy a second one), start its pool at price 1 and give the users' approvals to it.
+    ///      a test can deploy a second one), start its pool at price 1 and give the users' approvals to it. This
+    ///      contract is the hook's initializer, the only address that may create its pool.
     function _deployHook(SuretyHook.Config memory cfg, uint160 salt) internal {
-        address flags = address(
-            uint160(
-                Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
-                    | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.BEFORE_DONATE_FLAG
-            ) ^ (salt << 144)
-        );
-        deployCodeTo("SuretyHookHarness.sol:SuretyHookHarness", abi.encode(poolManager, cfg), flags);
+        address flags = _hookAddress(salt);
+        deployCodeTo("SuretyHookHarness.sol:SuretyHookHarness", abi.encode(poolManager, cfg, address(this)), flags);
         hook = SuretyHookHarness(flags);
         shares = hook.shares();
         vm.label(flags, "SuretyHook");
@@ -102,6 +98,16 @@ abstract contract SuretyBase is BaseTest {
             token1.approve(address(hook), type(uint256).max);
             vm.stopPrank();
         }
+    }
+
+    /// @dev An address carrying the hook's permission flags in its low bits; `salt` sets the other bits.
+    function _hookAddress(uint160 salt) internal pure returns (address) {
+        return address(
+            uint160(
+                Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
+                    | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.BEFORE_DONATE_FLAG
+            ) ^ (salt << 144)
+        );
     }
 
     // ------------------------------------------------------------------
@@ -302,9 +308,14 @@ abstract contract SuretyBase is BaseTest {
 
     /// @dev The exact revert the PoolManager raises when the hook rejects one of its callbacks with `err`.
     function _hookError(bytes4 callback, bytes4 err) internal view returns (bytes memory) {
+        return _hookError(address(hook), callback, err);
+    }
+
+    /// @dev The same for a hook at `at`.
+    function _hookError(address at, bytes4 callback, bytes4 err) internal pure returns (bytes memory) {
         return abi.encodeWithSelector(
             CustomRevert.WrappedError.selector,
-            address(hook),
+            at,
             callback,
             abi.encodeWithSelector(err),
             abi.encodeWithSelector(Hooks.HookCallFailed.selector)

@@ -6,7 +6,7 @@
 slither . --filter-paths "lib/|test/|script/" --exclude-dependencies
 ```
 
-**Result:** 65 findings on the first run (2026-11-22); four were fixed. On the current code it reports **68**, all explained below, and none is an exploitable issue. The count now includes the demo faucet and test tokens, added after the first run, the benchmark guard, and the overflow-safe liquidity sizing.
+**Result:** 65 findings on the first run (2026-11-22); four were fixed. On the current code it reports **70**, all explained below, and none is an exploitable issue. The count now includes the demo faucet and test tokens, added after the first run, the benchmark guard, the overflow-safe liquidity sizing, and the check that only the deployer creates the hook's pool.
 
 The command writes to the terminal. If you add `--json <file>`, name a new file each time: Slither refuses to overwrite an existing report and leaves the old one in place.
 
@@ -35,6 +35,7 @@ These calls go only to `SuretyShares`, the hook's own token, which has no callba
 | **timestamp** (Low) | 18 | By design. Epochs (30 minutes to 1 day), the 12 s breaker throttle, the TWAP accumulator and the faucet's 24 h cooldown all use `block.timestamp`. A block producer can shift a timestamp by a few seconds, which is negligible against these windows, and scores use the average over a whole epoch. |
 | **calls-loop** (Low) | 3 | Loops run over at most 3 curators (`MAX_CURATORS`), and the calls go to the trusted PoolManager and the hook's own share token, so a loop can't be made to run long or revert because of an untrusted callee. |
 | **reentrancy-benign / reentrancy-events** (Low) | 7 | Same as reentrancy-no-eth above: events are emitted after trusted PoolManager, share-token or (in the faucet) test-token calls, with no way back in. |
-| **missing-zero-check** (Low) | 2 | The faucet's owner and the test tokens' minter, set once by the deploy script (the minter is the faucet itself). These are demo contracts, not part of the hook. |
+| **missing-zero-check** (Low) | 3 | The faucet's owner and the test tokens' minter, set once by the deploy script (the minter is the faucet itself); these are demo contracts, not part of the hook. And the hook's `initializer`, the only address that may create its pool: set to zero, nobody could create it, and the deploy script's own `initialize`, the very next transaction, would fail, so the mistake would show at once and cost only a redeploy. |
 | **assembly** (Informational) | 3 | `tstore`/`tload` in the benchmark guard: the swap's starting fee growth is held in transient storage from `beforeSwap` to `afterSwap`. And `_mulDivOrMax` in liquidity sizing, which takes the high half of a 512-bit product (as FullMath does) to tell when a figure would overflow, so sizing saturates instead of reverting. |
+| **too-many-digits** (Informational) | 1 | False positive. `type(MockToken).creationCode` in the faucet is the token's bytecode, which Slither reads as a long number. The faucet hashes it to work out where each token will land, so that mUSDC sorts after mETH and is the pool's token1. |
 | **cyclomatic-complexity** (Informational) | 1 | `_reallocate` has 14 branches because settlement runs as seven ordered steps (anchor, exits, queues, shift, caps, distribution, deploy, reward). Each step is commented in the code and exercised by the settlement, breaker and invariant tests. |

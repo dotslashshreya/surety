@@ -23,10 +23,26 @@ contract Faucet {
     error TooSoon(uint256 nextClaimAt);
     error OnlyOwner();
 
+    /// @dev Uniswap orders a pool's two tokens by address, and the hook keeps bonds, slashes and settle rewards in the
+    ///      second one (token1). mETH is placed in the lower half of the address space and mUSDC in the upper half, so
+    ///      mUSDC is always token1 and those amounts are in dollars.
     constructor(address owner_) {
         owner = owner_;
-        meth = new MockToken("Mock Ether", "mETH", address(this));
-        musdc = new MockToken("Mock USD Coin", "mUSDC", address(this));
+        meth = _deployToken("Mock Ether", "mETH", false);
+        musdc = _deployToken("Mock USD Coin", "mUSDC", true);
+    }
+
+    /// @dev CREATE2 at the first salt whose address falls in the wanted half: about two tries on average.
+    function _deployToken(string memory name, string memory symbol, bool upperHalf) private returns (MockToken) {
+        bytes32 codeHash = keccak256(bytes.concat(type(MockToken).creationCode, abi.encode(name, symbol, address(this))));
+        uint256 salt;
+        while (_inUpperHalf(bytes32(salt), codeHash) != upperHalf) salt++;
+        return new MockToken{salt: bytes32(salt)}(name, symbol, address(this));
+    }
+
+    function _inUpperHalf(bytes32 salt, bytes32 codeHash) private view returns (bool) {
+        bytes32 h = keccak256(abi.encodePacked(bytes1(0xff), address(this), salt, codeHash));
+        return uint160(uint256(h)) >> 159 == 1;
     }
 
     /// @notice 1 mETH and 3,000 mUSDC to the caller, at most once every 24 hours.
