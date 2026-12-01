@@ -12,6 +12,10 @@ const INITIALIZE = parseAbiItem(
 );
 
 const BLOCKS_PER_QUERY = 1_000n; // the public Unichain Sepolia RPC refuses log queries over 1,000 blocks
+// A public RPC spreads calls over several servers, and one can be a block or two behind the one that reported the
+// newest block: it then refuses logs up to that block. On a live chain, read up to a few blocks short of the newest.
+// Not on local Anvil, which mines a block only when a transaction arrives.
+const HEAD_LAG = 3n;
 const KEEP_SWAPS = 400; // enough for the header's price line
 
 export interface HookEvent {
@@ -61,7 +65,9 @@ export function createHistory(client: PublicClient, d: Deployment, poolId: Hex) 
   }
 
   async function sync(): Promise<History> {
-    const head = await client.getBlock();
+    const latest = await client.getBlock();
+    const lag = d.chainId === 31337 || latest.number! < HEAD_LAG ? 0n : HEAD_LAG;
+    const head = lag ? await client.getBlock({ blockNumber: latest.number! - lag }) : latest;
     if (lastHash !== null) {
       const same = next - 1n <= head.number! && (await client.getBlock({ blockNumber: next - 1n })).hash === lastHash;
       if (!same) reset();

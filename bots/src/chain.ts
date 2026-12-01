@@ -131,12 +131,17 @@ export async function chainTime(ctx: Context): Promise<number> {
 // ---------------------------------------------------------------- events
 
 const BLOCKS_PER_QUERY = 1_000n; // the public Unichain Sepolia RPC refuses log queries over 1,000 blocks
+// A public RPC spreads calls over several servers, and one can be a block or two behind the one that reported the
+// newest block: it then refuses logs up to that block. On a live chain, read up to a few blocks short of the newest.
+// Not on local Anvil, which mines a block only when a transaction arrives.
+const HEAD_LAG = 3n;
 
 /** Returns a function that yields the hook events since it was last called, oldest first. */
 export function eventCursor(ctx: Context): () => Promise<HookEvent[]> {
   let next = BigInt(ctx.deployment.startBlock);
   return async () => {
-    const latest = await ctx.client.getBlockNumber({ cacheTime: 0 });
+    const newest = await ctx.client.getBlockNumber({ cacheTime: 0 });
+    const latest = ctx.deployment.chainId === 31337 || newest < HEAD_LAG ? newest : newest - HEAD_LAG;
     const events: HookEvent[] = [];
     while (next <= latest) {
       const to = next + BLOCKS_PER_QUERY - 1n < latest ? next + BLOCKS_PER_QUERY - 1n : latest;
