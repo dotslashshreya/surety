@@ -142,7 +142,8 @@ export async function swap(ctx: Context, account: Account, buyMeth: boolean, amo
   const token = { address: tokenIn, abi: erc20Abi } as const;
 
   const balance = await ctx.client.readContract({ ...token, functionName: "balanceOf", args: [account.address] });
-  if (balance < amountIn) {
+  // Top up with a margin: right after a swap, a lagging RPC server can still report the balance from before it.
+  if (balance < amountIn * 3n) {
     const owner = await ctx.client.readContract({ address: d.faucet, abi: faucetAbi, functionName: "owner" });
     if (owner.toLowerCase() !== account.address.toLowerCase()) {
       throw new Error(`${account.address} is out of tokens and is not the faucet owner.`);
