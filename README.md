@@ -211,6 +211,21 @@ A local chain's clock only advances when a block is mined, so keep `market` runn
 
 On other chains the bots read the Foundry keystores `surety-deployer`, `surety-careful`, `surety-reckless` and `surety-keeper` and ask for each password; keys are decrypted in memory only. Set `RPC_URL`, and `SURETY_KEYSTORE_DIR` if the keystores aren't in `~/.foundry/keystores`. ABIs come from the Foundry build (`npm run generate`), and CI fails if they're out of date.
 
+## Agents as curators
+
+A curator is an address that posts a bond and calls `setRange`. The hook doesn't care whether a person, a script or an AI agent holds the key: the careful and reckless bots above are curators of exactly this kind, and an agent would plug in the same way, with `registerCurator(bond)` and then `setRange(tickLower, tickUpper)` whenever it decides to move its slice.
+
+That is what makes it safe to hand an agent liquidity it doesn't own. However badly it reasons, or if it hallucinates outright:
+
+- **It can only move its own slice.** A curator can't swap, withdraw depositors' capital or touch another curator's slice. All it can do is choose a range, and the hook does the moving.
+- **Its ranges are guardrailed.** At least 600 ticks wide, centred within 1,000 ticks of the 5-minute TWAP, at most 3 changes per epoch, and liquidity is added only while spot is near the TWAP.
+- **Its capital is capped at 10× its bond.** Whatever it manages is backed by money it posted itself.
+- **The breaker cuts it off mid-epoch.** Fall 5% behind the full-range benchmark and its liquidity leaves the pool until the epoch ends.
+- **Depositors are repaid from its bond.** Underperformance is slashed from the bond at settlement, and a quarter of the worst performer's capital moves to the best.
+- **It can't run off.** On exit, its bond stays locked until a full epoch after its slice is returned.
+
+An agent that does well earns 20% of the value it adds over the benchmark, paid in vault shares. Surety doesn't need to trust the agent's reasoning; it measures the result and makes the agent pay for losses.
+
 ## Dashboard
 
 `frontend/` shows the pool live from the chain: for each curator, how far it is behind its benchmark (breaker at 5%, bond used up at 10%) with its bond beside it, a price line with spot and the 5-minute average the breaker reads, a plain-language event log, and the depositor flow.
