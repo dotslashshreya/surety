@@ -12,6 +12,36 @@ Surety is a Uniswap v4 hook (UHI11) in which curators manage the hook's liquidit
 - **Drawdown breaker: freeze, never slash.** Mid-epoch, a slice that falls more than 5% below its benchmark (both marked at the 5-minute TWAP, never spot) is pulled out of the pool and parked. The slash still happens at settlement, at the epoch-long TWAP. The frozen curator's benchmark stops earning fees at the freeze, so a wrongful freeze, even one triggered on purpose by a rival, costs it only the fees it missed. A frozen curator gets no capital until it picks a new range. The check is cheap in a quiet market: at most once every 12 s, and the full valuation runs only when spot has moved 20 ticks (about 0.2%) from the TWAP the last full check used, or 5 minutes have passed. After a shock spot stays far from the old TWAP, so full checks keep running until the TWAP catches up: the gate never delays a freeze.
 - **Full-range anchor.** 10% of depositor capital always sits in the hook's own full-range position, which is literally the benchmark. It is never frozen, so the pool is never empty and moving the price always costs real money. Without it, a pool whose curators are all frozen (or all narrow) could be pushed to any price for free, and `settle()` would redeploy depositors' money at that price.
 
+## Verify in 30 seconds
+
+Surety is live on Unichain Sepolia. In epoch 4, a 15% drop in the mETH price froze the reckless curator mid-epoch, and when the epoch was scored both curators were slashed from their bonds. With [Foundry](https://book.getfoundry.sh/) installed, this prints the two slashes, decoded:
+
+```bash
+cast logs --rpc-url https://sepolia.unichain.org \
+  --address 0x2B0a19C35009a68D7fC47F4F9640775A89516AE0 \
+  --from-block 69294124 --to-block 69294124 \
+  "CuratorSlashed(uint64 indexed epochId, address indexed curator, uint256 amount)"
+```
+
+Amounts are in mUSDC (18 decimals, $1 each): the careful curator (`0xA03f…72fe`) lost 3,402.78 and the reckless one (`0x7D79…1F54`) 76,195.16, about 28% of its bond. The command names the exact block because the public RPC refuses log queries spanning more than 1,000 blocks.
+
+The same events in a block explorer:
+
+- [The breaker freezes reckless](https://sepolia.uniscan.xyz/tx/0x20910687f6ca2e3304f8467ef57ae2229dd6409bbbab94168f80062bb74ea49b) (inside an ordinary swap, once the 5-minute TWAP had caught up with the drop)
+- [Epoch 4 is scored and both curators are slashed](https://sepolia.uniscan.xyz/tx/0x61d4501bf40d342842ee2262e1d671ace42d15f789cf0921905e555f58b1ea95) (inside the first swap after the epoch ended)
+- [`settle()` reallocates and pays its caller 500 mUSDC](https://sepolia.uniscan.xyz/tx/0x39943154b2f17a6e5aa3805b683e698a716f9548a0bf5aa0a85977bf22f09f54) out of the slashed bonds
+
+| Contract (Unichain Sepolia, chain 1301) | Address |
+|---|---|
+| SuretyHook | [`0x2B0a19C35009a68D7fC47F4F9640775A89516AE0`](https://sepolia.uniscan.xyz/address/0x2B0a19C35009a68D7fC47F4F9640775A89516AE0) |
+| SuretyMath (linked library) | `0x191f6666F7249e00F184066D197B177aea9451E4` |
+| Vault shares | `0xb907E7e672109F81D783Df47B35d0a7Da6224048` |
+| Faucet (1 mETH + 3,000 mUSDC a day) | `0xAa910C4559F93a38dDFC576fcC1c98B07f267eFB` |
+| mETH (token0) / mUSDC (token1) | `0x0C2eb2d2CBa2a357E0874B37ed56b428A44C65A1` / `0xA8E8859B9D36B343DFFaBeD9b469449D7fc23258` |
+| Uniswap v4 PoolManager | `0x00B036B58a818B1BC34d502D3fE730Db729e62AC` |
+
+All addresses are also in [`deployments/1301.json`](deployments/1301.json).
+
 ## Status
 
 | Milestone | State |
@@ -22,7 +52,7 @@ Surety is a Uniswap v4 hook (UHI11) in which curators manage the hook's liquidit
 | M4 Enforcement + settlement: slash, perf fee, in-swap trigger, reallocation, reward | done |
 | M5 Drawdown breaker (freeze, never slash), full-range anchor | done |
 | M6 Deposit pricing fix, invariant suite, attack and fuzz tests, gas table, static analysis | done |
-| M7 Testnet deploy, curator scripts, frontend, video | — |
+| M7 Testnet deploy, curator scripts, frontend, video | testnet live with a recorded freeze and slash; video to come |
 
 ## Layout
 
