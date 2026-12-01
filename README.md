@@ -66,7 +66,7 @@ src/libraries/SuretyMath.sol  linked library: tick maths, position valuation, be
 test/                       see "Tests" below
 snapshots/surety-gas.json   gas figures behind the table below
 src/demo/                   test tokens (mETH, mUSDC) and their capped faucet
-script/                     DeploySurety, RegisterCurator, local.sh
+script/                     DeploySurety, RegisterCurator, local.sh, demo.ts (the one-command demo)
 bots/                       curator, market and keeper bots (TypeScript + viem); see "Bots" below
 frontend/                   the dashboard (Vite + React + wagmi), live from the chain; see "Dashboard"
 audit/README.md             Slither results: what was fixed, and why the rest isn't a problem
@@ -168,7 +168,15 @@ Each figure is the gas of one call, measured cold as in a real transaction. The 
 
 ## Run it locally
 
-With [Foundry](https://book.getfoundry.sh/) installed:
+The whole demo in one command, with [Foundry](https://book.getfoundry.sh/), Python 3 and Node 22.18 or later installed (on Windows, Foundry inside WSL):
+
+```bash
+node script/demo.ts
+```
+
+It starts a local Anvil chain, deploys and seeds Surety on it with `script/local.sh`, starts the dashboard and opens it at http://localhost:5173. The first run compiles the contracts and installs the dashboard's packages, which takes a few minutes; later runs take under a minute. Then, in the dashboard's Demo controls, click **Price shock (−15%)**: the breaker freezes the reckless curator. Click **End epoch**: both curators are slashed, the reckless one far more, and capital moves to the careful one. **Reset** goes back to the start. Ctrl+C (or `q`) in the terminal stops everything the command started.
+
+The same steps by hand:
 
 ```bash
 anvil                # in one terminal: a local chain
