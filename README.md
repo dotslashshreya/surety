@@ -208,4 +208,4 @@ Slither 0.11.6 on `src/`: 70 findings on the current code, all explained in [aud
 - `settle()` still adds liquidity anywhere inside a band of about 5% around the 5-minute TWAP, so a sandwich within that band is bounded but not impossible. Moving the price that far against the pool's liquidity, anchor included, costs the attacker fees and price impact.
 - The benchmark guard caps what a swap adds at the curators' share of capital, not at zero. Someone holding more than about half the vault could still gain, by at most about 0.9 for each unit of fees spent, by paying fees while every curator is out of range. Those are fees a passive full-range position would really have earned.
 
-Future work: multi-pool support, yield-bearing bonds, governance over parameters.
+Future work: multi-pool support, yield-bearing bonds, governance over parameters. Surety decides who manages the liquidity and makes them accountable, whatever strategy they run, so a curator could just as well run a perp-hedged strategy inside its slice.
