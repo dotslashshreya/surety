@@ -127,6 +127,14 @@ export async function describe(ctx: Context, logs: Log[]): Promise<string> {
 
 // ---------------------------------------------------------------- market
 
+/**
+ * Wait until `read` returns at least `atLeast`. A public RPC spreads calls over several servers, and right after a mint
+ * or approval the next call can land on one that hasn't seen it yet, making the swap look like it would revert.
+ */
+async function seen(read: () => Promise<bigint>, atLeast: bigint) {
+  for (let i = 0; i < 30 && (await read()) < atLeast; i++) await new Promise((r) => setTimeout(r, 1000));
+}
+
 /** Swap `amountIn` of one token for the other. The faucet owner mints itself tokens if it runs short. */
 export async function swap(ctx: Context, account: Account, buyMeth: boolean, amountIn: bigint, tolerance: number) {
   const d = ctx.deployment;
@@ -146,6 +154,7 @@ export async function swap(ctx: Context, account: Account, buyMeth: boolean, amo
       functionName: "ownerMint",
       args: [account.address, buyMeth ? 0n : topUp, buyMeth ? topUp : 0n],
     });
+    await seen(() => ctx.client.readContract({ ...token, functionName: "balanceOf", args: [account.address] }), amountIn);
   }
   const allowance = await ctx.client.readContract({
     ...token,
@@ -154,6 +163,10 @@ export async function swap(ctx: Context, account: Account, buyMeth: boolean, amo
   });
   if (allowance < amountIn) {
     await send(ctx, account, { ...token, functionName: "approve", args: [d.swapRouter, maxUint256] });
+    await seen(
+      () => ctx.client.readContract({ ...token, functionName: "allowance", args: [account.address, d.swapRouter] }),
+      amountIn,
+    );
   }
 
   const minOut = minAmountOut(amountIn, buyMeth, await spotPrice(ctx), tolerance);
