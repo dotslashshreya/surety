@@ -11,7 +11,7 @@ const INITIALIZE = parseAbiItem(
   "event Initialize(bytes32 indexed id, address indexed currency0, address indexed currency1, uint24 fee, int24 tickSpacing, address hooks, uint160 sqrtPriceX96, int24 tick)",
 );
 
-const BLOCKS_PER_QUERY = 9_000n; // public RPCs limit the range of one log query
+const BLOCKS_PER_QUERY = 1_000n; // the public Unichain Sepolia RPC refuses log queries over 1,000 blocks
 const KEEP_SWAPS = 400; // enough for the header's price line
 
 export interface HookEvent {

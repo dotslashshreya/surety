@@ -130,7 +130,7 @@ export async function chainTime(ctx: Context): Promise<number> {
 
 // ---------------------------------------------------------------- events
 
-const BLOCKS_PER_QUERY = 9_000n; // public RPCs limit the range of one log query
+const BLOCKS_PER_QUERY = 1_000n; // the public Unichain Sepolia RPC refuses log queries over 1,000 blocks
 
 /** Returns a function that yields the hook events since it was last called, oldest first. */
 export function eventCursor(ctx: Context): () => Promise<HookEvent[]> {
