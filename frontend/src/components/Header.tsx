@@ -1,21 +1,17 @@
-import { chain, isLocal } from "../chain/config";
+import { isLocal } from "../chain/config";
 import { clock, countdown, usd, usdCents } from "../model/format";
 import type { PoolView } from "../model/view";
-import { MARK, Rosette } from "../Rosette";
 import { PriceTrace } from "./PriceTrace";
 
 export function Header({ view, now }: { view: PoolView; now: number }) {
   return (
     <header className="masthead">
       <div className="brand">
-        <p className="wordmark">
-          <a href="/">
-            <Rosette size={26} rings={MARK} />
-            Surety
-          </a>
+        <h1>The vault</h1>
+        <p className="pitch">
+          Curators run its liquidity with their own bonds on the line. Live from{" "}
+          {isLocal ? "a local Anvil chain" : "Unichain Sepolia"}, with test tokens that have no value.
         </p>
-        <p className="pitch">The first LP manager who pays you back when they lose.</p>
-        <p className="network">{chain.name}</p>
       </div>
       <dl className="readouts">
         <div className="price-readout">
@@ -46,9 +42,6 @@ export function Header({ view, now }: { view: PoolView; now: number }) {
           <dd>{usd(view.vaultUsd)}</dd>
         </div>
       </dl>
-      <p className="preview-note">
-        Live from {isLocal ? "a local Anvil chain" : "Unichain Sepolia"}. The tokens are test tokens with no value.
-      </p>
     </header>
   );
 }

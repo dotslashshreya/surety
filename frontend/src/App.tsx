@@ -7,8 +7,7 @@ import { chain, deployment, isLocal, rpcUrl, type Deployment } from "./chain/con
 import { useDemo } from "./hooks/useDemo";
 import { usePool } from "./hooks/usePool";
 import { buildView } from "./model/view";
-
-const REPO = "https://github.com/dotslashshreya/surety";
+import { LivePill, SiteFooter, SiteNav } from "./site/Site";
 
 export default function App() {
   if (!deployment) {
@@ -38,7 +37,7 @@ function Dashboard({ deployment: d }: { deployment: Deployment }) {
 
   const view = buildView(pool.data.snapshot, pool.data.history, d, pool.now);
   return (
-    <div className="app">
+    <Shell>
       <Header view={view} now={pool.now} />
       {pool.isError && (
         <p className="notice" role="status">
@@ -51,28 +50,32 @@ function Dashboard({ deployment: d }: { deployment: Deployment }) {
         <DepositPanel deployment={d} pool={pool.data} view={view} now={pool.now} />
         <EventLog view={view} />
       </main>
-      <footer className="footer">
-        <a href={REPO}>Code on GitHub</a>
-        <a href={`${REPO}#gas`}>Gas table</a>
-        <a href={`${REPO}/blob/main/audit/README.md`}>Static analysis</a>
-      </footer>
+    </Shell>
+  );
+}
+
+/** The site's nav and footer around the vault, as on the landing page. */
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="site">
+      <div className="wrap">
+        <SiteNav action={<LivePill>{isLocal ? "Local Anvil chain" : `Live on ${chain.name}`}</LivePill>} />
+      </div>
+      <div className="wrap app">{children}</div>
+      <div className="wrap">
+        <SiteFooter />
+      </div>
     </div>
   );
 }
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="app">
-      <header className="masthead">
-        <div className="brand">
-          <p className="wordmark">Surety</p>
-          <p className="pitch">The first LP manager who pays you back when they lose.</p>
-        </div>
-      </header>
-      <section className="instrument" aria-live="polite">
-        <h2>{title}</h2>
+    <Shell>
+      <section className="instrument notice-panel" aria-live="polite">
+        <h1>{title}</h1>
         <p>{children}</p>
       </section>
-    </div>
+    </Shell>
   );
 }

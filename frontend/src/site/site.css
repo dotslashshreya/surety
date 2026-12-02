@@ -1,0 +1,244 @@
+/* Surety's shared design system: the landing page and the vault both load this first.
+   Always dark: the guilloche line work is lit in ice blue, like the engraving on a banknote. One family, Archivo,
+   across its width axis: wide and heavy for headlines, condensed for figures. Colour carries meaning: red is money
+   paid to depositors, amber the breaker, ice a frozen slice or the brand's line work, green live. */
+
+:root {
+  --bg: #11181f;
+  --raised: #18212a;
+  --sunk: #0c1217;
+  --line: #2a3742;
+  --line-strong: #3a4b58;
+  --ink: #e6ecf0;
+  --ink-2: #9cabb7;
+  --ice: #5ec1ec;
+  --ice-soft: #1e4558;
+  --ice-glow: rgb(94 193 236 / 0.16);
+  --red: #ee5d70;
+  --amber: #e2a73d;
+  --good: #5dbb8c;
+  --radius: 8px;
+  --gutter: 24px;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Archivo", system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+figure,
+dl,
+dd,
+pre {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ice);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+code,
+pre {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+.site {
+  overflow-x: clip;
+}
+
+.wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+
+.skip:focus {
+  left: var(--gutter);
+  top: 12px;
+  background: var(--raised);
+  padding: 8px 12px;
+  z-index: 10;
+}
+
+.rosette path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.6;
+  vector-effect: non-scaling-stroke;
+}
+
+/* ------------------------------------------------------------------- nav */
+
+.nav {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 22px 0;
+}
+
+.brandmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 auto 0 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brandmark .rosette {
+  color: var(--ice);
+}
+
+.brandmark span {
+  font-size: 1.4rem;
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.nav nav {
+  display: flex;
+  gap: 28px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.nav nav a {
+  text-decoration: none;
+}
+
+.nav nav a:hover {
+  color: var(--ink);
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 10px var(--good);
+}
+
+/* --------------------------------------------------------------- buttons */
+
+.button {
+  display: inline-block;
+  background: var(--ice);
+  color: var(--sunk);
+  padding: 15px 26px;
+  border-radius: var(--radius);
+  font-weight: 750;
+  font-stretch: 112%;
+  text-decoration: none;
+  line-height: 1.2;
+  box-shadow: 0 0 0 1px rgb(94 193 236 / 0.5), 0 10px 40px -10px rgb(94 193 236 / 0.55);
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.button:hover {
+  background: #7fd0f2;
+  box-shadow: 0 0 0 1px rgb(94 193 236 / 0.7), 0 12px 48px -8px rgb(94 193 236 / 0.7);
+}
+
+.button--small {
+  padding: 9px 16px;
+  font-size: 0.95rem;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------- footer */
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+  margin-top: 48px;
+  padding: 28px 0 48px;
+  border-top: 1px solid var(--line);
+  font-size: 0.95rem;
+  color: var(--ink-2);
+}
+
+.foot .brandmark {
+  margin-right: 0;
+}
+
+.foot .brandmark span {
+  font-size: 1.1rem;
+}
+
+.foot-note {
+  margin-right: auto;
+}
+
+.foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --gutter: 16px;
+  }
+
+  .nav nav {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

@@ -1,19 +1,12 @@
-/* Surety: an instrument panel for bonded LP curators.
-   One family (Archivo) used across its width axis: wide for names, condensed for meter readings.
-   Colour carries meaning only: amber = nearing the breaker, ice = frozen, red = slashed. */
+/* Surety's vault: an instrument panel for bonded LP curators, in the site's shared design system (site/site.css,
+   loaded first). Colour carries meaning only: amber = nearing the breaker, ice = frozen, red = slashed. */
 
 :root {
-  --panel: #d5dce1; /* enamel slate: the page */
-  --surface: #edf0f2; /* the instrument face */
-  --ink: #16212b;
-  --ink-2: #4b5965;
-  --rule: #aeb9c2;
-  --track: #e1e6ea;
-  --amber: #b97800;
-  --ice: #2d9ccf;
-  --ice-soft: #cdeaf6;
-  --red: #c2283a;
-  --good: #2c7a55;
+  /* The dashboard's names for the shared tokens. */
+  --panel: var(--bg);
+  --surface: var(--raised);
+  --rule: var(--line);
+  --track: var(--sunk);
 
   --step--1: 0.8rem;
   --step-0: 1rem;
@@ -21,55 +14,11 @@
   --step-2: 1.563rem;
   --step-3: 1.953rem;
   --step-4: 2.441rem;
-  --radius: 6px;
-
-  color-scheme: light dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --panel: #161d24;
-    --surface: #1f2830;
-    --ink: #e2e8ed;
-    --ink-2: #98a6b2;
-    --rule: #39454f;
-    --track: #283139;
-    --amber: #e2a73d;
-    --ice: #5ec1ec;
-    --ice-soft: #1e4558;
-    --red: #ee5d70;
-    --good: #5dbb8c;
-  }
-}
-
-* {
-  box-sizing: border-box;
-}
-
-body {
+ol,
+ul {
   margin: 0;
-  background: var(--panel);
-  color: var(--ink);
-  font-family: "Archivo", system-ui, sans-serif;
-  font-size: var(--step-0);
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums;
-}
-
-h2,
-h3,
-p {
-  margin: 0;
-}
-
-a {
-  color: inherit;
-  text-underline-offset: 3px;
-}
-
-:focus-visible {
-  outline: 3px solid var(--ice);
-  outline-offset: 2px;
 }
 
 .muted {
@@ -81,57 +30,35 @@ a {
 }
 
 .app {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 24px 16px;
+  font-size: var(--step-0);
+  line-height: 1.5;
+  padding-top: 24px;
+  padding-bottom: 24px;
 }
 
-/* ---------------------------------------------------------------- masthead */
+/* ---------------------------------------------------------------- page header */
 
 .masthead {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px 32px;
+  gap: 20px 40px;
   align-items: end;
-  padding-bottom: 20px;
+  padding-bottom: 32px;
 }
 
-.wordmark {
-  font-size: var(--step-3);
+.masthead h1,
+.notice-panel h1 {
+  font-size: clamp(2.2rem, 4.4vw, 3.4rem);
   font-weight: 800;
-  font-stretch: 125%;
-  letter-spacing: -0.01em;
-  line-height: 1;
-}
-
-.wordmark a {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-}
-
-.rosette path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 0.6;
-  vector-effect: non-scaling-stroke;
+  font-stretch: 118%;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
 }
 
 .pitch {
-  margin-top: 8px;
+  margin-top: 12px;
   color: var(--ink-2);
-  max-width: 34ch;
-}
-
-.network {
-  margin-top: 8px;
-  display: inline-block;
-  font-size: var(--step--1);
-  font-weight: 600;
-  border: 1.5px solid var(--rule);
-  border-radius: 999px;
-  padding: 2px 10px;
+  max-width: 52ch;
 }
 
 .readouts {
@@ -148,9 +75,10 @@ a {
 
 .readouts dd {
   margin: 0;
-  font-weight: 600;
-  font-size: var(--step-1);
-  font-stretch: 87%;
+  font-weight: 750;
+  font-size: var(--step-2);
+  font-stretch: 75%;
+  line-height: 1.2;
 }
 
 .readouts .muted {
@@ -212,14 +140,6 @@ a {
   border-top: 2px dashed var(--ice);
 }
 
-.preview-note {
-  grid-column: 1 / -1;
-  font-size: var(--step--1);
-  color: var(--ink-2);
-  border-left: 3px solid var(--ice);
-  padding-left: 10px;
-}
-
 /* ---------------------------------------------------------------- layout */
 
 .layout {
@@ -242,21 +162,32 @@ a {
 
 .instrument {
   background: var(--surface);
-  border: 2px solid var(--ink);
-  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+
+.notice-panel {
+  padding: 40px;
+  display: grid;
+  gap: 12px;
+}
+
+.notice-panel p {
+  color: var(--ink-2);
 }
 
 .instrument-head {
-  padding: 20px 24px 16px;
-  border-bottom: 2px solid var(--ink);
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid var(--line);
 }
 
 .instrument-head h2,
 .log h2,
 .deposit h2 {
-  font-size: var(--step-1);
-  font-weight: 700;
-  font-stretch: 112%;
+  font-size: var(--step-2);
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: -0.01em;
 }
 
 .instrument-head p {
@@ -343,7 +274,7 @@ a {
   width: 56px;
   height: 240px;
   background: var(--track);
-  border: 2px solid var(--ink);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   overflow: hidden;
 }
@@ -482,8 +413,8 @@ a {
 
 .deposit {
   background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
   padding: 20px;
   display: grid;
   gap: 10px;
@@ -532,9 +463,9 @@ a {
 }
 
 .step--active .step-num {
-  background: var(--ink);
-  color: var(--surface);
-  border-color: var(--ink);
+  background: var(--ice);
+  color: var(--sunk);
+  border-color: var(--ice);
 }
 
 .step--done .step-num {
@@ -588,19 +519,34 @@ a {
 
 .btn {
   font: inherit;
-  font-weight: 600;
-  padding: 8px 14px;
+  font-weight: 650;
+  padding: 9px 16px;
   border-radius: var(--radius);
-  border: 1.5px solid var(--ink);
+  border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
   justify-self: start;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
+.btn:hover:not(:disabled) {
+  border-color: var(--ink-2);
+}
+
+/* The same primary button as the landing page's. */
 .btn--primary {
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--ice);
+  border-color: var(--ice);
+  color: var(--sunk);
+  font-weight: 750;
+  font-stretch: 112%;
+  box-shadow: 0 8px 30px -10px rgb(94 193 236 / 0.55);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #7fd0f2;
+  border-color: #7fd0f2;
 }
 
 .btn--warn {
@@ -651,7 +597,7 @@ a {
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
-  border-top: 2px solid var(--ink);
+  border-top: 1px solid var(--line-strong);
 }
 
 .log-item {
@@ -688,8 +634,9 @@ a {
 
 /* A strip above the panels, so it never covers a gauge or a bond during the demo. */
 .demobar {
-  border: 2px dashed var(--ink-2);
-  border-radius: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--sunk);
   padding: 10px 14px;
   margin-bottom: 16px;
   display: flex;
@@ -720,18 +667,10 @@ a {
 
 /* ---------------------------------------------------------------- footer */
 
-.footer {
-  margin-top: 32px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  color: var(--ink-2);
-  font-size: var(--step--1);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .meter-fill,
-  .meter-slash {
+  .meter-slash,
+  .btn {
     transition: none;
   }
 }

@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 
 import { MARK, Rosette, type Ring } from "../Rosette";
+import { LivePill, REPO, SiteFooter, SiteNav } from "../site/Site";
+import "../site/site.css";
 import "./landing.css";
-
-const REPO = "https://github.com/dotslashshreya/surety";
 const EXPLORER = "https://sepolia.uniscan.xyz";
 
 // Recorded on Unichain Sepolia (epoch 4). The README's "Verify in 30 seconds" prints them from the chain.
@@ -45,7 +45,13 @@ export default function Landing() {
         Skip to content
       </a>
       <div className="wrap">
-        <Nav />
+        <SiteNav
+          action={
+            <a className="button button--small" href="/app">
+              Open the vault
+            </a>
+          }
+        />
       </div>
       <main id="main">
         <div className="wrap">
@@ -64,28 +70,9 @@ export default function Landing() {
         </div>
       </main>
       <div className="wrap">
-        <Footer />
+        <SiteFooter />
       </div>
     </div>
-  );
-}
-
-function Nav() {
-  return (
-    <header className="nav">
-      <a className="brandmark" href="/" aria-label="Surety, home">
-        <Rosette size={30} rings={MARK} />
-        <span>Surety</span>
-      </a>
-      <nav aria-label="Sections">
-        <a href="#how">How it works</a>
-        <a href="#evidence">Evidence</a>
-        <a href={REPO}>Code</a>
-      </nav>
-      <a className="button button--small" href="/app">
-        Open the vault
-      </a>
-    </header>
   );
 }
 
@@ -93,10 +80,7 @@ function Hero() {
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-copy">
-        <p className="live">
-          <span className="live-dot" aria-hidden="true" />
-          Live on Unichain Sepolia, built for the Uniswap Hook Incubator
-        </p>
+        <LivePill>Live on Unichain Sepolia, built for the Uniswap Hook Incubator</LivePill>
         <h1 id="hero-title">The first LP manager who pays you back when they lose.</h1>
         <p className="hero-sub">
           LP managers get paid whether they make you money or not. Surety changes the deal. Every manager puts up a bond
@@ -485,24 +469,6 @@ function Closing() {
         Test tokens on Unichain Sepolia, no real funds. To run it locally instead: <code>node script/demo.ts</code>
       </p>
     </section>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="foot">
-      <p className="brandmark">
-        <Rosette size={22} rings={MARK} />
-        <span>Surety</span>
-      </p>
-      <p className="foot-note">A Uniswap v4 hook, built for the Uniswap Hook Incubator (UHI11).</p>
-      <nav aria-label="Links">
-        <a href="/app">Vault</a>
-        <a href={REPO}>GitHub</a>
-        <a href={`${REPO}/blob/main/audit/README.md`}>Static analysis</a>
-        <a href={`${REPO}#gas`}>Gas</a>
-      </nav>
-    </footer>
   );
 }
 
