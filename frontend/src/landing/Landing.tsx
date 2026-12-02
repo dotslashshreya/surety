@@ -9,21 +9,30 @@ const EXPLORER = "https://sepolia.uniscan.xyz";
 
 // Recorded on Unichain Sepolia (epoch 4). The README's "Verify in 30 seconds" prints them from the chain.
 const HOOK = "0x2B0a19C35009a68D7fC47F4F9640775A89516AE0";
+const RECKLESS = "0x7D79F06b49acC46F45937b8bBc8ac9737d6b1F54";
 const FREEZE_TX = "0x20910687f6ca2e3304f8467ef57ae2229dd6409bbbab94168f80062bb74ea49b";
+const FREEZE_BLOCK = 69_293_930;
 const SLASH_TX = "0x61d4501bf40d342842ee2262e1d671ace42d15f789cf0921905e555f58b1ea95";
-const REWARD_TX = "0x39943154b2f17a6e5aa3805b683e698a716f9548a0bf5aa0a85977bf22f09f54";
 const SLASH_BLOCK = 69_294_124;
+const REWARD_TX = "0x39943154b2f17a6e5aa3805b683e698a716f9548a0bf5aa0a85977bf22f09f54";
 const RECKLESS_BOND = 270_000;
 const RECKLESS_SLASH = 76_195.16;
 const CAREFUL_SLASH = 3_402.78;
+const REPAID = Math.round(CAREFUL_SLASH + RECKLESS_SLASH);
 
-// The certificate's seal, fixed so it is drawn once.
+// Rosettes, fixed so each is drawn once: the certificate's seal, and the large one turning behind the hero.
 const SEAL: Ring[] = [
   { radius: 0.68, swing: 0.36, waves: 12, lines: 9 },
   { radius: 0.36, swing: 0.34, waves: 7, lines: 6 },
 ];
+const HALO: Ring[] = [
+  { radius: 0.82, swing: 0.16, waves: 28, lines: 10 },
+  { radius: 0.6, swing: 0.26, waves: 18, lines: 9 },
+  { radius: 0.34, swing: 0.3, waves: 10, lines: 7 },
+];
 
 const amount = (x: number) => x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const whole = (x: number) => x.toLocaleString("en-US");
 const short = (hex: string) => `${hex.slice(0, 6)}…${hex.slice(-4)}`;
 
 export default function Landing() {
@@ -35,19 +44,28 @@ export default function Landing() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <Nav />
+      <div className="wrap">
+        <Nav />
+      </div>
       <main id="main">
-        <Hero />
-        <Proof />
-        <Problem />
-        <Steps />
-        <Compare />
-        <Audiences />
-        <Evidence />
-        <Faq />
-        <Closing />
+        <div className="wrap">
+          <Hero />
+        </div>
+        <Ticker />
+        <div className="wrap">
+          <Stats />
+          <Problem />
+          <Steps />
+          <Compare />
+          <Audiences />
+          <Evidence />
+          <Faq />
+          <Closing />
+        </div>
       </main>
-      <Footer />
+      <div className="wrap">
+        <Footer />
+      </div>
     </div>
   );
 }
@@ -75,27 +93,34 @@ function Hero() {
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-copy">
-        <h1 id="hero-title">When your LP manager loses, its bond pays you.</h1>
+        <p className="live">
+          <span className="live-dot" aria-hidden="true" />
+          Live on Unichain Sepolia, built for the Uniswap Hook Incubator
+        </p>
+        <h1 id="hero-title">The first LP manager who pays you back when they lose.</h1>
         <p className="hero-sub">
-          Surety is the first LP manager who pays you back when they lose. It's a Uniswap v4 hook: curators post a bond
-          to run a slice of the pool, every epoch each slice is measured against a passive full-range position, and any
-          shortfall is paid from the curator's bond to depositors.
+          LP managers get paid whether they make you money or not. Surety changes the deal. Every manager puts up a bond
+          before touching your liquidity, and if they fall behind a plain full-range position, their bond covers the
+          gap. No keepers, no trust: the Uniswap v4 hook keeps score as the pool trades.
         </p>
         <div className="actions">
           <a className="button" href="/app">
             Open the live vault
           </a>
           <a className="textlink" href={`${EXPLORER}/tx/${SLASH_TX}`}>
-            Check the recorded slash on-chain
+            See a real slash on-chain
           </a>
         </div>
       </div>
-      <BondCertificate />
+      <div className="hero-art">
+        <Rosette className="halo" size={720} rings={HALO} />
+        <BondCertificate />
+      </div>
     </section>
   );
 }
 
-/** The reckless curator's bond, drawn down by its epoch 4 slash: the page's one moving moment. */
+/** The reckless curator's bond, drawn down by its epoch 4 slash. */
 function BondCertificate() {
   const left = RECKLESS_BOND - RECKLESS_SLASH;
   const shown = useCountDown(RECKLESS_BOND, left, 1800);
@@ -133,26 +158,63 @@ function BondCertificate() {
         </strong>
       </p>
       <figcaption>
-        Recorded on Unichain Sepolia in block {SLASH_BLOCK.toLocaleString("en-US")}.{" "}
+        Recorded on Unichain Sepolia in block {whole(SLASH_BLOCK)}.{" "}
         <a href={`${EXPLORER}/tx/${SLASH_TX}`}>View the transaction</a>
       </figcaption>
     </figure>
   );
 }
 
-function Proof() {
+const TICKER = [
+  "157 Foundry tests passing",
+  "11 invariants held over 128,000 random calls",
+  "98% branch coverage",
+  "Slither: 70 findings, every one explained",
+  `$${whole(REPAID)} repaid from bonds on testnet`,
+  "Breaker trips at 5% behind",
+  "No keeper: scoring runs inside the swap",
+  "161,771 gas per swap",
+  "Live on Unichain Sepolia",
+  "Built on Uniswap v4",
+];
+
+/** The stats, rolling. A second copy follows the first so the loop is seamless; screen readers hear it once. */
+function Ticker() {
+  const row = (copy: boolean) => (
+    <ul className="ticker-row" aria-hidden={copy || undefined}>
+      {TICKER.map((t) => (
+        <li key={t}>
+          <Rosette size={14} rings={MARK} />
+          {t}
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <section className="proof" aria-label="In numbers">
-      <p>
-        <strong>${Math.round(CAREFUL_SLASH + RECKLESS_SLASH).toLocaleString("en-US")}</strong> paid back to depositors
-        from two curator bonds in a single settlement on Unichain Sepolia.
-      </p>
-      <p>
-        <strong>157 tests</strong>, including 11 invariants held across 128,000 random actions.
-      </p>
-      <p>
-        <strong>161,771 gas</strong> for an ordinary swap, against 121,167 in a pool with no hook.
-      </p>
+    <div className="ticker" role="region" aria-label="Surety in numbers">
+      <div className="ticker-track">
+        {row(false)}
+        {row(true)}
+      </div>
+    </div>
+  );
+}
+
+function Stats() {
+  const stats = [
+    { n: "157", text: "Foundry tests passing, fuzz and invariant runs included" },
+    { n: "128,000", text: "random actions every invariant run survives" },
+    { n: `$${whole(REPAID)}`, text: "paid back from curator bonds on testnet" },
+    { n: "0", text: "keepers needed: the swap does the scoring" },
+  ];
+  return (
+    <section className="stats" aria-label="Key figures">
+      {stats.map((s) => (
+        <p key={s.n}>
+          <strong>{s.n}</strong>
+          {s.text}
+        </p>
+      ))}
     </section>
   );
 }
@@ -160,38 +222,71 @@ function Proof() {
 function Problem() {
   return (
     <section className="band problem" aria-labelledby="problem-title">
-      <h2 id="problem-title">Today, your LP manager gets paid either way.</h2>
+      <h2 id="problem-title">Your LP manager gets paid either way.</h2>
       <div className="prose">
         <p>
-          A managed liquidity vault takes a cut of the fees your liquidity earns. When the manager's range goes stale and
-          the price runs past it, the fees stop and the loss lands on you. In most vaults the manager has nothing at
-          stake.
+          Hand your liquidity to a managed vault and you pay for the management whether it works or not. When the range
+          goes stale and the price runs past it, the fees dry up and the loss is all yours. In most vaults, the manager
+          risks nothing.
         </p>
         <p>
-          Surety turns that around. A curator can only manage liquidity after it posts a bond, and when it does worse
-          than simply holding a full-range position, that bond is first in line to cover the difference.
+          Surety puts the manager's money in front of yours. No bond, no liquidity to manage. Fall behind, and the bond
+          pays.
         </p>
       </div>
     </section>
   );
 }
 
-const STEPS = [
+interface Step {
+  title: string;
+  text: string;
+  event?: { name: string; args: [string, string][]; where: string; href?: string };
+}
+
+const STEPS: Step[] = [
   {
     title: "A curator posts a bond",
-    text: "Anyone can curate: a person, a script or an AI agent. The bond caps how much capital it can manage, and the curator can move its range but never swap your tokens.",
+    text: "Anyone can curate: a person, a script or an AI agent. The bond caps how much capital it can manage, and it can move its range but never swap your tokens.",
+    event: {
+      name: "CuratorRegistered",
+      args: [
+        ["curator", short(RECKLESS)],
+        ["bond", "270,000.00 mUSDC"],
+      ],
+      where: "The reckless curator, on Unichain Sepolia",
+    },
   },
   {
     title: "Its slice gets a benchmark",
-    text: "The hook tracks what the same capital would hold in a passive full-range position, built from the pool's own fee growth.",
+    text: "The hook tracks what the same capital would hold as a passive full-range position, built from the pool's own fee growth. That's the bar a curator has to clear.",
   },
   {
     title: "Fall 5% behind and the breaker trips",
-    text: "As the pool trades, the hook compares each slice with its benchmark. A slice 5% behind is pulled out of the pool until the epoch ends. That's a freeze, not a fine, so a price pushed for a block can't get a rival slashed.",
+    text: "As the pool trades, the hook checks each slice against its benchmark. A slice 5% behind is pulled out of the pool until the epoch ends. It's a freeze, not a fine, so nobody can push the price for a block to get a rival slashed.",
+    event: {
+      name: "CuratorFrozen",
+      args: [
+        ["epochId", "4"],
+        ["curator", short(RECKLESS)],
+      ],
+      where: `Block ${whole(FREEZE_BLOCK)}`,
+      href: `${EXPLORER}/tx/${FREEZE_TX}`,
+    },
   },
   {
     title: "At the epoch's end, the bond pays",
-    text: "Each slice is scored at the epoch's average price. A shortfall is paid from the bond to depositors. A curator that beats its benchmark earns 20% of the gain, and a quarter of the weakest curator's capital moves to the strongest.",
+    text: "Each slice is scored at the epoch's average price. The shortfall comes out of the bond and goes to depositors. A curator that beats its benchmark earns 20% of the gain, and a quarter of the weakest curator's capital moves to the strongest.",
+    event: {
+      name: "CuratorSlashed",
+      args: [
+        ["epochId", "4"],
+        ["curator", short(RECKLESS)],
+        ["amount", `${amount(RECKLESS_SLASH)} mUSDC`],
+      ],
+      where: `Block ${whole(SLASH_BLOCK)}`,
+      href: `${EXPLORER}/tx/${SLASH_TX}`,
+    },
   },
 ];
 
@@ -201,20 +296,45 @@ function Steps() {
       <h2 id="how-title">How it works</h2>
       <ol className="steps">
         {STEPS.map((s, i) => (
-          <li key={s.title}>
+          <li key={s.title} className={`step step--${i + 1}`}>
             <span className="step-number" aria-hidden="true">
               {i + 1}
             </span>
-            <h3>{s.title}</h3>
-            <p>{s.text}</p>
+            <div className="step-copy">
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+            </div>
+            {s.event && <EventPanel {...s.event} />}
           </li>
         ))}
       </ol>
       <p className="aside">
-        Scoring runs inside the first swap after an epoch ends, so no keeper is needed. Anyone can call settle to move
-        capital, and is paid for it from slashed bonds.
+        Scoring runs inside the first swap after an epoch ends, so there's no keeper to trust or pay. Anyone can call
+        settle to move capital between curators, and is paid for it from slashed bonds.
       </p>
     </section>
+  );
+}
+
+/** A real event the hook emitted on testnet, laid out the way a block explorer decodes it. */
+function EventPanel({ name, args, where, href }: NonNullable<Step["event"]>) {
+  return (
+    <figure className="event">
+      <pre>
+        <code>
+          <span className="event-name">event {name}</span>(
+          {args.map(([k, v], i) => (
+            <span key={k}>
+              {"\n  "}
+              <span className="event-key">{k}</span>: {v}
+              {i < args.length - 1 ? "," : ""}
+            </span>
+          ))}
+          {"\n"})
+        </code>
+      </pre>
+      <figcaption>{href ? <a href={href}>{where}</a> : where}</figcaption>
+    </figure>
   );
 }
 
@@ -267,7 +387,7 @@ function Audiences() {
         <div>
           <h3>Curators</h3>
           <p>
-            A person, a script or an agent. The bond is what lets depositors trust a curator they have never met, and
+            A person, a script or an AI agent. The bond is what lets depositors trust a curator they have never met, and
             beating the benchmark is how it earns.
           </p>
         </div>
@@ -286,13 +406,13 @@ function Evidence() {
     { label: "A freeze", text: "Epoch 4: the reckless curator fell behind and its liquidity was pulled from the pool.", href: `${EXPLORER}/tx/${FREEZE_TX}`, link: "View the transaction" },
     { label: "A slash", text: `Epoch 4: careful paid ${amount(CAREFUL_SLASH)} and reckless ${amount(RECKLESS_SLASH)} mUSDC to depositors, in one transaction.`, href: `${EXPLORER}/tx/${SLASH_TX}`, link: "View the transaction" },
     { label: "A settle reward", text: "Whoever settled the epoch was paid 500 mUSDC from the slashed bonds.", href: `${EXPLORER}/tx/${REWARD_TX}`, link: "View the transaction" },
-    { label: "Tests", text: "157 tests: unit, fuzz, attack and 11 invariants over 128,000 random actions. 98% branch coverage.", href: `${REPO}#tests`, link: "Read the test list" },
+    { label: "Tests", text: "157 Foundry tests: unit, fuzz, attack and 11 invariants over 128,000 random actions. 98% branch coverage.", href: `${REPO}#tests`, link: "Read the test list" },
     { label: "Static analysis", text: "Slither reports 70 findings, and every one is explained.", href: `${REPO}/blob/main/audit/README.md`, link: "Read the report" },
     { label: "Gas", text: "An ordinary swap costs 161,771 gas, against 121,167 with no hook.", href: `${REPO}#gas`, link: "Read the gas table" },
   ];
   return (
     <section className="band" id="evidence" aria-labelledby="evidence-title">
-      <h2 id="evidence-title">Check every number on this page</h2>
+      <h2 id="evidence-title">Don't trust us. Check every number.</h2>
       <p className="lead">
         It's all on-chain or in the repo. The README's{" "}
         <a href={`${REPO}#verify-in-30-seconds`}>Verify in 30 seconds</a> prints the slash straight from the chain.
@@ -356,6 +476,7 @@ function Faq() {
 function Closing() {
   return (
     <section className="closing" aria-labelledby="closing-title">
+      <Rosette className="closing-seal" size={460} rings={SEAL} />
       <h2 id="closing-title">The manager's money goes first.</h2>
       <a className="button" href="/app">
         Open the live vault
