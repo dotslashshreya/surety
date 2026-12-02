@@ -2,6 +2,8 @@
 
 **The first LP manager who pays you back when they lose.**
 
+**Live:** [surety-protocol.vercel.app](https://surety-protocol.vercel.app) · [the testnet vault](https://surety-protocol.vercel.app/app)
+
 Surety is a Uniswap v4 hook (UHI11) in which curators manage the hook's liquidity. Each curator posts a bond, and when it underperforms a passive benchmark that bond repays depositors.
 
 - The hook owns all of one pool's liquidity. Each curator manages a separate slice through a guardrailed `setRange`, and can only move liquidity, never swap.
@@ -46,11 +48,7 @@ All addresses are also in [`deployments/1301.json`](deployments/1301.json).
 
 Deposit into the testnet vault with a fresh wallet, settle an epoch and see your shares: about 10 minutes, plus up to 15 for the epoch to end.
 
-1. **Open the dashboard.** Run it locally against the testnet with Node 22.18 or later:
-   ```bash
-   cd frontend && npm install && VITE_CHAIN_ID=1301 npm run dev
-   ```
-   Open http://localhost:5173/app (http://localhost:5173 is the landing page). The pool shows within a few seconds. Its event history fills in over the next minutes, from the oldest and the newest blocks at once, because the public RPC answers log queries for at most 1,000 blocks each and limits how often.
+1. **Open the vault:** https://surety-protocol.vercel.app/app. The pool shows within a few seconds. Its event history fills in over the next minutes, from the oldest and the newest blocks at once, because the public RPC answers log queries for at most 1,000 blocks each and limits how often. To run the same dashboard locally instead (Node 22.18 or later): `cd frontend && npm install && VITE_CHAIN_ID=1301 npm run dev`, then open http://localhost:5173/app.
 2. **Connect a browser wallet** such as MetaMask, then click **Switch to Unichain Sepolia** (chain 1301).
 3. **Get a little test ETH for gas.** The [Superchain Faucet](https://console.optimism.io/faucet) gives 0.01 ETH a day on Unichain Sepolia: sign in with an email and link GitHub. A deposit and a claim cost well under 0.001 ETH.
 4. **Click Get test tokens:** 1 mETH and 3,000 mUSDC from the faucet contract, once every 24 hours.
