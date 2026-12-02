@@ -42,6 +42,24 @@ The same events in a block explorer:
 
 All addresses are also in [`deployments/1301.json`](deployments/1301.json).
 
+## Try it yourself: judge runbook
+
+Deposit into the testnet vault with a fresh wallet, settle an epoch and see your shares: about 10 minutes, plus up to 15 for the epoch to end.
+
+1. **Open the dashboard.** Run it locally against the testnet with Node 22.18 or later:
+   ```bash
+   cd frontend && npm install && VITE_CHAIN_ID=1301 npm run dev
+   ```
+   Open http://localhost:5173. The first load reads the hook's whole history from the public RPC, 1,000 blocks at a time, so give it a minute or two.
+2. **Connect a browser wallet** such as MetaMask, then click **Switch to Unichain Sepolia** (chain 1301).
+3. **Get a little test ETH for gas.** The [Superchain Faucet](https://console.optimism.io/faucet) gives 0.01 ETH a day on Unichain Sepolia: sign in with an email and link GitHub. A deposit and a claim cost well under 0.001 ETH.
+4. **Click Get test tokens:** 1 mETH and 3,000 mUSDC from the faucet contract, once every 24 hours.
+5. **Deposit** any amount of either token or both. The dashboard asks you to approve each token, then queues the deposit; the panel says when it joins.
+6. **Settle the epoch.** Epochs last 15 minutes. Once one has ended, a **Settle epoch** button appears: anyone can press it, and it pays you a reward out of slashed bonds when there is one. Your deposit is priced at the 5-minute TWAP and turned into shares.
+7. **Claim your shares.** The panel shows what they are worth in dollars. **Withdraw all** works the same way: it queues, the next settlement pays it out in kind, and you claim the tokens.
+
+While you wait, the curator cards show each curator's distance from its benchmark and its bond. The event log shows the recorded epoch-4 freeze and slashes from "Verify in 30 seconds", with every settlement since.
+
 ## Status
 
 | Milestone | State |
