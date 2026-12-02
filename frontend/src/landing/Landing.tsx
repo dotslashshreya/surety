@@ -28,7 +28,7 @@ const short = (hex: string) => `${hex.slice(0, 6)}…${hex.slice(-4)}`;
 
 export default function Landing() {
   useEffect(() => {
-    document.title = "Surety: LP managers who pay you back when they lose";
+    document.title = "Surety: the first LP manager who pays you back when they lose";
   }, []);
   return (
     <div className="site">
@@ -77,9 +77,9 @@ function Hero() {
       <div className="hero-copy">
         <h1 id="hero-title">When your LP manager loses, its bond pays you.</h1>
         <p className="hero-sub">
-          Surety is a Uniswap v4 hook for managed liquidity. Curators post a bond to run a slice of the pool. Every epoch,
-          each slice is measured against a passive full-range position, and any shortfall is paid from the curator's bond
-          to depositors.
+          Surety is the first LP manager who pays you back when they lose. It's a Uniswap v4 hook: curators post a bond
+          to run a slice of the pool, every epoch each slice is measured against a passive full-range position, and any
+          shortfall is paid from the curator's bond to depositors.
         </p>
         <div className="actions">
           <a className="button" href="/app">
