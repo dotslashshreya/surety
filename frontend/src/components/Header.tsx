@@ -1,13 +1,19 @@
 import { chain, isLocal } from "../chain/config";
 import { clock, countdown, usd, usdCents } from "../model/format";
 import type { PoolView } from "../model/view";
+import { MARK, Rosette } from "../Rosette";
 import { PriceTrace } from "./PriceTrace";
 
 export function Header({ view, now }: { view: PoolView; now: number }) {
   return (
     <header className="masthead">
       <div className="brand">
-        <p className="wordmark">Surety</p>
+        <p className="wordmark">
+          <a href="/">
+            <Rosette size={26} rings={MARK} />
+            Surety
+          </a>
+        </p>
         <p className="pitch">The first LP manager who pays you back when they lose.</p>
         <p className="network">{chain.name}</p>
       </div>

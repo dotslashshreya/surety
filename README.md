@@ -50,7 +50,7 @@ Deposit into the testnet vault with a fresh wallet, settle an epoch and see your
    ```bash
    cd frontend && npm install && VITE_CHAIN_ID=1301 npm run dev
    ```
-   Open http://localhost:5173. The pool shows within a few seconds. Its event history fills in over the next minutes, from the oldest and the newest blocks at once, because the public RPC answers log queries for at most 1,000 blocks each and limits how often.
+   Open http://localhost:5173/app (http://localhost:5173 is the landing page). The pool shows within a few seconds. Its event history fills in over the next minutes, from the oldest and the newest blocks at once, because the public RPC answers log queries for at most 1,000 blocks each and limits how often.
 2. **Connect a browser wallet** such as MetaMask, then click **Switch to Unichain Sepolia** (chain 1301).
 3. **Get a little test ETH for gas.** The [Superchain Faucet](https://console.optimism.io/faucet) gives 0.01 ETH a day on Unichain Sepolia: sign in with an email and link GitHub. A deposit and a claim cost well under 0.001 ETH.
 4. **Click Get test tokens:** 1 mETH and 3,000 mUSDC from the faucet contract, once every 24 hours.
@@ -192,7 +192,7 @@ The whole demo in one command, with [Foundry](https://book.getfoundry.sh/), Pyth
 node script/demo.ts
 ```
 
-It starts a local Anvil chain, deploys and seeds Surety on it with `script/local.sh`, starts the dashboard and opens it at http://localhost:5173. The first run compiles the contracts and installs the dashboard's packages, which takes a few minutes; later runs take under a minute. Then, in the dashboard's Demo controls, click **Price shock (−15%)**: the breaker freezes the reckless curator. Click **End epoch**: both curators are slashed, the reckless one far more, and capital moves to the careful one. **Reset** goes back to the start. Ctrl+C (or `q`) in the terminal stops everything the command started.
+It starts a local Anvil chain, deploys and seeds Surety on it with `script/local.sh`, starts the dashboard and opens it at http://localhost:5173/app. The first run compiles the contracts and installs the dashboard's packages, which takes a few minutes; later runs take under a minute. Then, in the dashboard's Demo controls, click **Price shock (−15%)**: the breaker freezes the reckless curator. Click **End epoch**: both curators are slashed, the reckless one far more, and capital moves to the careful one. **Reset** goes back to the start. Ctrl+C (or `q`) in the terminal stops everything the command started.
 
 The same steps by hand:
 
@@ -255,7 +255,7 @@ An agent that does well earns 20% of the value it adds over the benchmark, paid 
 ```bash
 anvil                # terminal 1
 script/local.sh      # terminal 2
-cd frontend && npm install && npm run dev   # terminal 3: open http://localhost:5173, "Use a local test account"
+cd frontend && npm install && npm run dev   # terminal 3: open http://localhost:5173/app, "Use a local test account"
 ```
 
 Production builds read Unichain Sepolia. Set `VITE_CHAIN_ID` or `VITE_RPC_URL` to change that, and `VITE_WALLETCONNECT_PROJECT_ID` to offer WalletConnect beside browser wallets. `npm test` runs the unit tests (storage decoding, what the screen shows, the depositor steps); CI runs them, the type-check and the production build on every push. On Windows machines where Application Control blocks unsigned native binaries, Rollup's WebAssembly build is used instead (see `overrides` in `frontend/package.json`).

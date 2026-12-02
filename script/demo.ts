@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const windows = process.platform === "win32";
 const RPC = "http://127.0.0.1:8545";
-const DASHBOARD = "http://localhost:5173";
+const DASHBOARD = "http://localhost:5173/app"; // the vault; the landing page is at /
 const started: ChildProcess[] = [];
 let startedChain = false;
 let stopping = false;
