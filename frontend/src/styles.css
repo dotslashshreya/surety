@@ -43,15 +43,15 @@ ul {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 20px 40px;
   align-items: end;
-  padding: 24px 0 48px;
+  padding: 48px 0;
 }
 
 .masthead h1,
 .notice-panel h1 {
-  font-size: clamp(2.2rem, 4.4vw, 3.4rem);
-  font-weight: 800;
-  font-stretch: 118%;
-  letter-spacing: -0.02em;
+  font-family: var(--display);
+  font-size: clamp(2.4rem, 4.6vw, 3.6rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
   line-height: 1.02;
 }
 
@@ -183,9 +183,9 @@ ul {
 .instrument-head h2,
 .log h2,
 .deposit h2 {
-  font-size: var(--step-2);
-  font-weight: 800;
-  font-stretch: 118%;
+  font-family: var(--display);
+  font-size: 1.75rem;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 
@@ -219,9 +219,9 @@ ul {
 }
 
 .bay-name {
-  font-size: var(--step-2);
-  font-weight: 800;
-  font-stretch: 125%;
+  font-family: var(--display);
+  font-size: 1.9rem;
+  font-weight: 700;
   line-height: 1.1;
 }
 
@@ -412,8 +412,8 @@ ul {
 
 .deposit {
   background: var(--raised);
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  border: 1px solid var(--frame);
+  border-radius: var(--radius);
   box-shadow:
     inset 0 0 0 6px var(--raised),
     inset 0 0 0 7px var(--gold-hair),

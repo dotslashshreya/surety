@@ -1,9 +1,7 @@
-/* Surety's landing page. Always dark: the vault dashboard's night palette, with the guilloche line work lit in ice
-   blue like the engraving on a banknote. One family, Archivo, across its width axis: wide and heavy for headlines,
-   condensed for figures. Red only marks money paid to depositors, amber only the breaker. Moving parts: the slow
-   rosette behind the hero, the bond draining once on load, and the stats ticker. */
-
-/* Shared tokens, base styles, nav, buttons and footer are in ../site/site.css. */
+/* Surety's landing page. Shared tokens, base styles, nav, buttons, labels and footer are in ../site/site.css.
+   Paper-white pages with one black section mid-page. Headlines in Bodoni Moda, an engraved serif of the kind printed
+   on banknotes and bond certificates; body text and figures in Archivo. Cards carry a crisp 1px frame with a gold
+   rule set inside it. The moving parts: the ticker, the slow rosette behind the hero, and the bond draining once. */
 
 ol,
 ul {
@@ -11,35 +9,96 @@ ul {
   padding: 0;
 }
 
-.textlink {
-  font-weight: 650;
+.band h2,
+.hero h1,
+.closing h2,
+.safeguards h2 {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
-/* ------------------------------------------------------------------ hero */
+/* ---------------------------------------------------------------- ticker */
+
+/* The ticker runs on a band in the primary button's ink, with gold marks between the figures. */
+.ticker {
+  overflow: hidden;
+  border-bottom: 1px solid var(--frame);
+  background:
+    repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 7px),
+    var(--button);
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: roll 70s linear infinite;
+}
+
+.ticker:hover .ticker-track {
+  animation-play-state: paused;
+}
+
+.ticker-row {
+  display: flex;
+  list-style: none;
+}
+
+.ticker-row li {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 30px 9px 0;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #eaf2f7;
+}
+
+.ticker-row .rosette {
+  color: #e0c27a;
+  flex: none;
+}
+
+@keyframes roll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ------------------------------------------------------------------- hero */
+
+.hero-wrap {
+  position: relative;
+  background: radial-gradient(60% 70% at 78% 45%, rgb(31 88 120 / 0.08), transparent 70%);
+}
 
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: 56px;
   align-items: center;
-  padding: 48px 0 96px;
+  padding: 56px 0 88px;
 }
 
 .hero h1 {
-  margin-top: 28px;
-  font-size: clamp(2.6rem, 5.2vw, 4.5rem);
-  font-weight: 800;
-  font-stretch: 115%;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  max-width: 15ch;
-  text-wrap: balance;
+  margin-top: 26px;
+  font-size: clamp(2.8rem, 5.6vw, 4.9rem);
+  line-height: 1.02;
+  max-width: 13ch;
+}
+
+.hero h1 em {
+  font-style: italic;
+  font-weight: 500;
+  color: var(--accent);
 }
 
 .hero-sub {
-  margin-top: 28px;
-  font-size: 1.2rem;
-  line-height: 1.6;
+  margin-top: 26px;
+  font-size: 1.15rem;
+  line-height: 1.65;
   color: var(--ink-2);
   max-width: 52ch;
 }
@@ -48,18 +107,56 @@ ul {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 28px;
+  gap: 14px;
+  margin-top: 34px;
+}
+
+/* Three figures in one framed strip, under the call to action. */
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: 36px;
+  max-width: 520px;
+  border: 1px solid var(--frame);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.hero-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding: 16px 18px;
+  text-align: center;
+}
+
+.hero-stats > div + div {
+  border-left: 1px solid var(--frame);
+}
+
+.hero-stats dt {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.hero-stats dd {
+  font-size: 1.85rem;
+  font-weight: 750;
+  font-stretch: 75%;
+  line-height: 1.1;
+  margin-bottom: 4px;
 }
 
 .hero-art {
   position: relative;
   display: grid;
-  place-items: center;
-  min-height: 560px;
+  justify-items: center;
+  align-content: center;
+  min-height: 600px;
 }
 
-/* The big rosette: lit line work, turning once every four minutes. */
+/* The big rosette: engraved line work, turning once every four minutes. */
 .halo {
   position: absolute;
   top: 50%;
@@ -67,18 +164,10 @@ ul {
   width: 720px;
   height: 720px;
   margin: -360px 0 0 -360px;
-  color: var(--ice);
-  opacity: 0.45;
-  filter: drop-shadow(0 0 6px rgb(94 193 236 / 0.5));
+  color: var(--accent);
+  opacity: 0.22;
   animation: turn 240s linear infinite;
   will-change: transform;
-}
-
-.hero-art::before {
-  content: "";
-  position: absolute;
-  inset: 10% 5%;
-  background: radial-gradient(closest-side, var(--ice-glow), transparent);
 }
 
 @keyframes turn {
@@ -87,48 +176,158 @@ ul {
   }
 }
 
+/* An event card tucked under the certificate's corner, as the product would show it. */
+.float-card {
+  position: relative;
+  z-index: 2;
+  justify-self: start;
+  width: 300px;
+  margin: -22px 0 0 -8px;
+}
+
+/* ------------------------------------------------------ engraving: ribbons */
+
+/* The banknote border: interlaced engraved lines between the page's main parts. */
+.ribbon {
+  display: block;
+  width: 100%;
+  height: 34px;
+  color: var(--ornament);
+  opacity: 0.6;
+  border-block: 1px solid var(--frame);
+  background: var(--raised);
+}
+
+.ribbon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.7;
+  vector-effect: non-scaling-stroke;
+}
+
+.ribbon--top,
+.ribbon--bottom {
+  position: absolute;
+  left: 0;
+  color: #c9a961;
+  opacity: 0.5;
+  background: transparent;
+  border-color: var(--line);
+}
+
+.ribbon--top {
+  top: 0;
+}
+
+.ribbon--bottom {
+  bottom: 0;
+}
+
+.ribbon--foot {
+  margin-top: 96px;
+}
+
+/* Section labels read as the bond's numbered clauses. */
+.clause {
+  margin-right: 0.85em;
+  padding-right: 0.85em;
+  border-right: 1px solid currentColor;
+}
+
 /* -------------------------------------------------------- the bond certificate */
 
 .bond {
   position: relative;
+  z-index: 1;
   width: 100%;
-  max-width: 470px;
+  max-width: 460px;
   overflow: hidden;
-  background: rgb(24 33 42 / 0.9);
-  border: 1px solid #3a4b58;
-  border-radius: var(--radius);
-  box-shadow:
-    inset 0 0 0 7px rgb(24 33 42 / 0.9),
-    inset 0 0 0 8px rgb(201 169 97 / 0.6),
-    0 30px 80px -20px rgb(0 0 0 / 0.7);
   padding: 36px 36px 28px;
-  backdrop-filter: blur(6px);
 }
 
-.bond > :not(.bond-rosette) {
+.bond > :not(.bond-rosette, .bond-stamp) {
   position: relative;
+}
+
+.bond-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+/* Printed in red, like a banknote's serial number: the epoch and the curator's address. */
+.serial {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  color: var(--red);
+}
+
+/* The PAID stamp, pressed slightly crooked over the seal. */
+.bond-stamp {
+  position: absolute;
+  z-index: 2;
+  top: 58px;
+  right: 26px;
+  width: 128px;
+  height: 128px;
+  color: var(--red);
+  opacity: 0.82;
+  transform: rotate(-14deg);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.stamp-ring {
+  font-family: "Archivo", system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 1px;
+}
+
+.stamp-word {
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+/* Microprint: banknote-small text as a rule, legible only up close. */
+.microprint {
+  margin-top: 22px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 5.5px;
+  font-weight: 650;
+  letter-spacing: 0.28em;
+  line-height: 1;
+  color: var(--ornament);
+  border-block: 1px solid var(--gold-hair);
+  padding: 3px 0;
 }
 
 .bond-rosette {
   position: absolute;
   top: -44px;
   right: -44px;
-  color: #c9a961; /* gold foil */
-  opacity: 0.6;
+  color: var(--ornament);
+  opacity: 0.55;
 }
 
 .bond-kind {
-  font-weight: 600;
-  color: var(--ink-2);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ornament);
 }
 
 .bond-name {
-  margin-top: 4px;
-  font-size: 2.3rem;
-  font-weight: 800;
-  font-stretch: 125%;
+  margin-top: 6px;
+  font-family: var(--display);
+  font-size: 2.5rem;
+  font-weight: 700;
   line-height: 1.05;
-  letter-spacing: -0.02em;
 }
 
 .bond-strategy {
@@ -138,7 +337,7 @@ ul {
 }
 
 .bond-lines {
-  margin-top: 28px;
+  margin-top: 26px;
   border-top: 1px solid var(--line);
 }
 
@@ -148,7 +347,7 @@ ul {
   align-items: baseline;
   gap: 16px;
   padding: 12px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px dashed var(--line-strong);
 }
 
 .bond-lines dt {
@@ -163,7 +362,7 @@ ul {
 }
 
 .bond-lines dd {
-  font-size: 1.45rem;
+  font-size: 1.4rem;
 }
 
 .bond-lines dd span,
@@ -180,10 +379,10 @@ ul {
 
 .bond-meter {
   display: flex;
-  height: 14px;
-  margin-top: 24px;
-  border: 1px solid #4a5d6b;
-  border-radius: 3px;
+  height: 12px;
+  margin-top: 22px;
+  border: 1px solid var(--frame);
+  border-radius: 2px;
   overflow: hidden;
   background: var(--sunk);
 }
@@ -215,121 +414,37 @@ ul {
 }
 
 .bond figcaption {
-  margin-top: 22px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  font-size: 0.9rem;
+  margin-top: 14px;
+  font-size: 0.88rem;
   color: var(--ink-2);
-}
-
-/* ---------------------------------------------------------------- ticker */
-
-.ticker {
-  overflow: hidden;
-  border-block: 1px solid var(--line);
-  background: var(--sunk);
-  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
-}
-
-.ticker-track {
-  display: flex;
-  width: max-content;
-  animation: roll 60s linear infinite;
-}
-
-.ticker:hover .ticker-track {
-  animation-play-state: paused;
-}
-
-.ticker-row {
-  display: flex;
-  list-style: none;
-}
-
-.ticker-row li {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 28px 16px 0;
-  white-space: nowrap;
-  font-weight: 650;
-  font-stretch: 88%;
-  font-size: 1.05rem;
-  color: var(--ink);
-}
-
-.ticker-row .rosette {
-  color: var(--ice);
-  flex: none;
-}
-
-@keyframes roll {
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-/* ----------------------------------------------------------------- stats */
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 32px;
-  padding: 72px 0 24px;
-}
-
-.stats p {
-  border-top: 2px solid var(--ornament);
-  padding-top: 18px;
-  color: var(--ink-2);
-  font-size: 0.98rem;
-  line-height: 1.45;
-}
-
-.stats strong {
-  display: block;
-  margin-bottom: 10px;
-  color: var(--ink);
-  font-size: clamp(2.4rem, 4.4vw, 3.6rem);
-  font-weight: 800;
-  font-stretch: 75%;
-  line-height: 1;
-  letter-spacing: -0.01em;
 }
 
 /* -------------------------------------------------------------- sections */
 
 .band {
-  padding: 96px 0;
+  padding: 104px 0;
   border-bottom: 1px solid var(--line);
 }
 
-.band h2,
-.closing h2 {
-  font-weight: 800;
-  font-stretch: 118%;
-  letter-spacing: -0.02em;
-  line-height: 1.06;
-  text-wrap: balance;
-}
-
 .band h2 {
-  font-size: clamp(1.9rem, 3.6vw, 2.8rem);
+  font-size: clamp(2rem, 3.8vw, 3rem);
+  line-height: 1.08;
   max-width: 22ch;
   margin-bottom: 40px;
 }
 
-.band h3 {
-  font-weight: 750;
-  font-stretch: 112%;
-  font-size: 1.2rem;
-  line-height: 1.25;
+.band h3,
+.guard h3 {
+  font-weight: 700;
+  font-size: 1.15rem;
+  line-height: 1.3;
 }
 
 .problem {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 32px 64px;
+  align-items: start;
 }
 
 .problem h2 {
@@ -339,9 +454,11 @@ ul {
 .prose {
   display: grid;
   gap: 18px;
-  font-size: 1.18rem;
+  font-size: 1.15rem;
+  line-height: 1.7;
   color: var(--ink-2);
   max-width: 56ch;
+  padding-top: 32px;
 }
 
 .prose p:last-child {
@@ -350,7 +467,7 @@ ul {
 }
 
 .lead {
-  margin: -20px 0 32px;
+  margin: -16px 0 36px;
   font-size: 1.1rem;
   color: var(--ink-2);
   max-width: 62ch;
@@ -360,14 +477,12 @@ ul {
    The numbers use the dashboard's colours: amber where the breaker trips, red where the bond pays. */
 .steps {
   list-style: none;
-  display: grid;
-  gap: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--frame);
 }
 
 .step {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) minmax(0, 400px);
+  grid-template-columns: 72px minmax(0, 1fr) minmax(0, 380px);
   gap: 16px 40px;
   align-items: start;
   padding: 32px 0;
@@ -379,7 +494,7 @@ ul {
   font-weight: 800;
   font-stretch: 75%;
   line-height: 0.9;
-  color: var(--accent);
+  color: var(--ornament);
 }
 
 .step--3 .step-number {
@@ -401,14 +516,14 @@ ul {
   color: var(--ink-2);
 }
 
-/* The event panels are regal cards (class "regal" in the markup). */
+/* Event panels are regal cards (class "regal"). */
 .event {
   overflow: hidden;
 }
 
 .event pre {
-  padding: 16px 18px;
-  font-size: 0.88rem;
+  padding: 18px 20px 14px;
+  font-size: 0.86rem;
   line-height: 1.6;
   color: var(--ink);
   overflow-x: auto;
@@ -418,7 +533,8 @@ ul {
   color: var(--accent);
 }
 
-.step--3 .event-name {
+.step--3 .event-name,
+.float-card .event-name {
   color: var(--amber);
 }
 
@@ -431,15 +547,67 @@ ul {
 }
 
 .event figcaption {
-  padding: 10px 18px;
-  border-top: 1px solid var(--line);
-  font-size: 0.85rem;
+  margin: 0 6px 6px;
+  padding: 10px 14px;
+  border-top: 1px dashed var(--line-strong);
+  font-size: 0.82rem;
   color: var(--ink-2);
 }
 
-.aside {
-  margin-top: 36px;
-  max-width: 72ch;
+/* ------------------------------------------------- the one black section */
+
+.safeguards {
+  position: relative;
+  overflow: hidden;
+  padding: 136px 0;
+}
+
+.safeguards .wrap {
+  position: relative;
+}
+
+.safeguards-seal {
+  position: absolute;
+  right: -160px;
+  top: 50%;
+  width: 560px;
+  height: 560px;
+  margin-top: -280px;
+  color: var(--ice);
+  opacity: 0.16;
+  filter: drop-shadow(0 0 6px rgb(94 193 236 / 0.4));
+}
+
+.safeguards h2 {
+  font-size: clamp(2rem, 3.8vw, 3rem);
+  line-height: 1.08;
+  max-width: 20ch;
+  margin-bottom: 36px;
+}
+
+.safeguards .eyebrow {
+  color: #c9a961;
+}
+
+.guards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.guard {
+  padding: 26px 28px;
+  background: rgb(255 255 255 / 0.03);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 5px rgb(14 21 27 / 0.6), inset 0 0 0 6px rgb(201 169 97 / 0.3);
+}
+
+.guard h3 {
+  margin-bottom: 8px;
+}
+
+.guard p {
   color: var(--ink-2);
 }
 
@@ -454,18 +622,17 @@ ul {
 .compare th,
 .compare td {
   padding: 18px 20px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px dashed var(--line-strong);
   vertical-align: top;
 }
 
 .compare thead td,
 .compare thead th {
-  border-bottom: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--frame);
 }
 
 .compare thead th {
-  font-weight: 750;
-  font-stretch: 112%;
+  font-weight: 700;
 }
 
 .compare tbody th {
@@ -479,14 +646,22 @@ ul {
 }
 
 .compare .ours {
-  background: rgb(173 138 67 / 0.07);
+  background: var(--raised);
+  border-left: 1px solid var(--frame);
+  border-right: 1px solid var(--frame);
+}
+
+.compare tbody tr:last-child .ours {
+  border-bottom: 1px solid var(--frame);
 }
 
 .compare thead .ours {
   background: var(--ink);
   color: #ffffff;
+  border: 1px solid var(--frame);
   border-bottom: 2px solid var(--ornament);
-  border-radius: 6px 6px 0 0;
+  font-family: var(--display);
+  font-size: 1.2rem;
 }
 
 /* ------------------------------------------------------------ audiences */
@@ -498,19 +673,22 @@ ul {
 }
 
 .trio > div {
-  border-top: 2px solid var(--ornament);
+  border-top: 1px solid var(--frame);
   padding-top: 20px;
 }
 
 .trio h3 {
   margin-bottom: 8px;
+  font-family: var(--display);
+  font-size: 1.45rem;
+  font-weight: 600;
 }
 
 /* --------------------------------------------------------------- ledger */
 
 .ledger {
   list-style: none;
-  border-top: 1px solid var(--line-strong);
+  border-top: 1px solid var(--frame);
 }
 
 .ledger li {
@@ -519,11 +697,11 @@ ul {
   gap: 8px 32px;
   align-items: baseline;
   padding: 16px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px dashed var(--line-strong);
 }
 
 .ledger h3 {
-  font-size: 1.05rem;
+  font-size: 1.02rem;
 }
 
 .ledger a {
@@ -535,12 +713,12 @@ ul {
 /* ------------------------------------------------------------------ faq */
 
 .faq {
-  border-top: 1px solid var(--line-strong);
+  border-top: 1px solid var(--frame);
   max-width: 820px;
 }
 
 .faq details {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px dashed var(--line-strong);
 }
 
 .faq summary {
@@ -549,7 +727,7 @@ ul {
   gap: 24px;
   padding: 18px 0;
   font-weight: 650;
-  font-size: 1.1rem;
+  font-size: 1.08rem;
   cursor: pointer;
   list-style: none;
 }
@@ -563,7 +741,7 @@ ul {
   font-weight: 400;
   font-size: 1.5rem;
   line-height: 1;
-  color: var(--accent);
+  color: var(--ornament);
   transition: transform 0.2s ease;
 }
 
@@ -581,8 +759,9 @@ ul {
 .closing {
   position: relative;
   overflow: hidden;
-  margin: 96px 0;
+  margin: 104px 0 0;
   padding: 88px 56px;
+  text-align: center;
 }
 
 .closing > :not(.closing-seal) {
@@ -591,22 +770,34 @@ ul {
 
 .closing-seal {
   position: absolute;
-  right: -90px;
+  left: 50%;
   top: 50%;
-  margin-top: -230px;
+  margin: -230px 0 0 -230px;
   color: var(--ornament);
-  opacity: 0.45;
+  opacity: 0.16;
 }
 
 .closing h2 {
-  font-size: clamp(2.3rem, 5vw, 4rem);
-  font-stretch: 125%;
-  max-width: 14ch;
-  margin-bottom: 36px;
+  font-size: clamp(2.3rem, 5vw, 3.8rem);
+  line-height: 1.05;
+  max-width: 16ch;
+  margin: 0 auto;
 }
 
-.closing p {
+.closing-sub {
+  margin: 18px auto 0;
+  max-width: 48ch;
+  color: var(--ink-2);
+  font-size: 1.1rem;
+}
+
+.closing .actions {
+  justify-content: center;
+}
+
+.closing-note {
   margin-top: 24px;
+  font-size: 0.92rem;
   color: var(--ink-2);
 }
 
@@ -616,7 +807,7 @@ ul {
   .hero {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
-    padding-top: 24px;
+    padding-top: 32px;
   }
 
   .hero-art {
@@ -630,23 +821,31 @@ ul {
     margin: -280px 0 0 -280px;
   }
 
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .float-card {
+    justify-self: center;
+    width: 100%;
+    max-width: 460px;
+    margin: -16px 0 0;
   }
 
   .step {
     grid-template-columns: 56px minmax(0, 1fr);
   }
 
-  .event {
+  .step .event {
     grid-column: 2;
   }
 }
 
 @media (max-width: 800px) {
   .problem,
-  .trio {
+  .trio,
+  .guards {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prose {
+    padding-top: 0;
   }
 
   .ledger li {
@@ -668,7 +867,7 @@ ul {
   }
 
   .compare tr {
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px dashed var(--line-strong);
     padding: 16px 0;
   }
 
@@ -682,35 +881,41 @@ ul {
     width: 100%;
   }
 
-  .compare td.ours {
+  .compare td.ours,
+  .compare tbody tr:last-child .ours {
     padding: 8px 12px;
+    border: 1px solid var(--frame);
     border-radius: var(--radius);
   }
 
   .compare td::before {
     content: attr(data-label);
     display: block;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     font-weight: 600;
     color: var(--ink-2);
   }
 }
 
 @media (max-width: 640px) {
-  .band {
-    padding: 64px 0;
+  .band,
+  .safeguards {
+    padding: 72px 0;
   }
 
-  .stats {
-    padding-top: 48px;
-    gap: 28px 20px;
+  .hero-stats dd {
+    font-size: 1.35rem;
+  }
+
+  .hero-stats > div {
+    padding: 12px 8px;
   }
 
   .step {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .event {
+  .step .event {
     grid-column: auto;
   }
 
@@ -731,6 +936,13 @@ ul {
     right: -52px;
   }
 
+  .bond-stamp {
+    top: 44px;
+    right: 6px;
+    width: 96px;
+    height: 96px;
+  }
+
   .bond-lines > div,
   .bond-left {
     flex-direction: column;
@@ -743,12 +955,7 @@ ul {
   }
 
   .closing {
-    padding: 56px 24px;
-    margin: 64px 0;
-  }
-
-  .closing-seal {
-    opacity: 0.18;
+    padding: 56px 22px;
   }
 }
 
@@ -757,10 +964,6 @@ ul {
   .halo,
   .ticker-track {
     animation: none;
-  }
-
-  .ticker {
-    mask-image: none;
   }
 
   .ticker-track {

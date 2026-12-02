@@ -53,17 +53,19 @@ function Dashboard({ deployment: d }: { deployment: Deployment }) {
   );
 }
 
-/** The site's nav and footer around the vault, as on the landing page: the nav and the page header in the black
- *  band, the panels on white. */
+/** The site's nav and footer around the vault, as on the landing page. The page header is the vault's one black
+ *  section; the panels sit on paper below it. */
 function Shell({ header, children }: { header?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="site">
-      <div className="dark">
-        <div className="wrap">
-          <SiteNav action={<LivePill>{isLocal ? "Local Anvil chain" : `Live on ${chain.name}`}</LivePill>} />
-          {header}
-        </div>
+      <div className="wrap">
+        <SiteNav action={<LivePill>{isLocal ? "Local Anvil chain" : `Live on ${chain.name}`}</LivePill>} />
       </div>
+      {header && (
+        <div className="dark vault-band">
+          <div className="wrap">{header}</div>
+        </div>
+      )}
       <div className="wrap app">{children}</div>
       <div className="wrap">
         <SiteFooter />

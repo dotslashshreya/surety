@@ -36,3 +36,65 @@ export function Rosette({ size, rings, className }: { size: number; rings: Ring[
     </svg>
   );
 }
+
+const BAND_W = 1200;
+const BAND_H = 40;
+
+/** A guilloche ribbon, the wavy engraved band along a banknote's border: interlaced sine lines across the width. */
+export function GuillocheBand({ className }: { className?: string }) {
+  const d = useMemo(() => {
+    const parts: string[] = [];
+    const lines = 6;
+    const waves = 34;
+    for (let k = 0; k < lines; k++) {
+      const phase = (2 * Math.PI * k) / lines;
+      const points: string[] = [];
+      for (let i = 0; i <= 900; i++) {
+        const t = (i / 900) * 2 * Math.PI * waves;
+        const y = BAND_H / 2 + BAND_H * 0.42 * Math.sin(t + phase) * Math.cos(t / 9 + phase / 2);
+        points.push(`${((i / 900) * BAND_W).toFixed(1)} ${y.toFixed(1)}`);
+      }
+      parts.push(`M${points.join("L")}`);
+    }
+    return parts.join("");
+  }, []);
+  return (
+    <svg
+      className={`ribbon ${className ?? ""}`}
+      viewBox={`0 0 ${BAND_W} ${BAND_H}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+/** A rubber stamp pressed onto a certificate: a double ring, a line of text around it, a word in the middle.
+ *  The ink is speckled with noise so it reads as stamped, not drawn. Decorative: the page says the same in text. */
+export function Stamp({ ring, word, className }: { ring: string; word: string; className?: string }) {
+  return (
+    <svg className={`stamp ${className ?? ""}`} viewBox="0 0 140 140" aria-hidden="true">
+      <defs>
+        <path id="stamp-arc" d="M70,70 m-56,0 a56,56 0 1,1 112,0 a56,56 0 1,1 -112,0" />
+        <filter id="stamp-ink">
+          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="noise" />
+          <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.75" result="mask" />
+          <feComposite in="SourceGraphic" in2="mask" operator="in" />
+        </filter>
+      </defs>
+      <g filter="url(#stamp-ink)">
+        <circle cx="70" cy="70" r="66" fill="none" stroke="currentColor" strokeWidth="3.5" />
+        <circle cx="70" cy="70" r="46" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <text className="stamp-ring" fill="currentColor">
+          <textPath href="#stamp-arc" textLength="348" lengthAdjust="spacing">
+            {ring}
+          </textPath>
+        </text>
+        <text className="stamp-word" x="70" y="80" textAnchor="middle" fill="currentColor">
+          {word}
+        </text>
+      </g>
+    </svg>
+  );
+}

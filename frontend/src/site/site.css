@@ -6,27 +6,29 @@
    depositors, amber the breaker, ice a frozen slice, green live. */
 
 :root {
-  --bg: #ffffff;
+  --bg: #f7f5f0; /* certificate paper */
   --raised: #ffffff;
-  --sunk: #f3f5f7;
-  --line: #e2e7eb;
-  --line-strong: #c8d1d8;
-  --ink: #0f1a24;
-  --ink-2: #55626e;
+  --sunk: #efece5;
+  --line: #e2dccf;
+  --line-strong: #cbc3b2;
+  --frame: #1b2026; /* the crisp 1px frame on cards */
+  --ink: #14181d;
+  --ink-2: #5b6067;
   --accent: #1f5878; /* accent text and links: engraving blue */
-  --ornament: #ad8a43; /* rules and seals: antique gold */
-  --gold-hair: rgb(173 138 67 / 0.55);
+  --ornament: #a8843a; /* rules, seals and labels: antique gold */
+  --gold-hair: rgb(168 132 58 / 0.55);
   --ice: #2d9ccf;
   --ice-soft: #cdeaf6;
   --ice-glow: rgb(45 156 207 / 0.12);
   --red: #c2283a;
   --amber: #b97800;
   --good: #2c7a55;
-  --button: #0f1a24;
+  --button: #14181d;
   --button-ink: #ffffff;
-  --button-hover: #23313e;
-  --card-shadow: 0 24px 50px -30px rgb(15 26 36 / 0.35);
-  --radius: 8px;
+  --button-hover: #2a3038;
+  --card-shadow: 0 18px 40px -28px rgb(20 24 29 / 0.4);
+  --display: "Bodoni Moda", "Didot", Georgia, serif;
+  --radius: 4px;
   --gutter: 24px;
 
   color-scheme: light;
@@ -34,6 +36,7 @@
 
 /* The one black band. Everything inside reads these instead. */
 .dark {
+  --frame: #3a4b58;
   --bg: #0e151b;
   --raised: #18212a;
   --sunk: #0a1015;
@@ -63,12 +66,23 @@
 /* A card in the certificate style: a fine gold rule inset from the edge. */
 .regal {
   background: var(--raised);
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  border: 1px solid var(--frame);
+  border-radius: var(--radius);
   box-shadow:
-    inset 0 0 0 6px var(--raised),
-    inset 0 0 0 7px var(--gold-hair),
+    inset 0 0 0 5px var(--raised),
+    inset 0 0 0 6px var(--gold-hair),
     var(--card-shadow);
+}
+
+/* The small label above a section's heading. */
+.eyebrow {
+  display: block;
+  margin-bottom: 14px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ornament);
 }
 
 * {
@@ -173,9 +187,9 @@ pre {
 }
 
 .brandmark span {
-  font-size: 1.4rem;
-  font-weight: 800;
-  font-stretch: 125%;
+  font-family: var(--display);
+  font-size: 1.55rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1;
 }
@@ -251,36 +265,75 @@ pre {
   box-shadow: none;
 }
 
+/* The second action: an outline, so the primary stays the only filled button. */
+.button--ghost {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--frame);
+}
+
+.button--ghost:hover {
+  background: var(--raised);
+}
+
+.dark .button--ghost {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
 /* --------------------------------------------------------------- footer */
 
 .foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 32px;
-  margin-top: 48px;
-  padding: 28px 0 48px;
-  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  margin-top: 72px;
+  padding: 48px 0 40px;
+  border-top: 1px solid var(--frame);
   font-size: 0.95rem;
   color: var(--ink-2);
 }
 
-.foot .brandmark {
-  margin-right: 0;
-}
-
 .foot .brandmark span {
-  font-size: 1.1rem;
+  font-size: 1.3rem;
 }
 
-.foot-note {
-  margin-right: auto;
+.foot-brand p + p {
+  margin-top: 10px;
+  max-width: 34ch;
 }
 
 .foot nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.foot-head {
+  margin-bottom: 4px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.foot nav a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.foot nav a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 800px) {
+  .foot {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .foot-brand {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 640px) {

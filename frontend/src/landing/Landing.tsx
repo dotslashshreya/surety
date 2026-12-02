@@ -1,24 +1,19 @@
 // The landing page: what Surety is, for depositors, curators and judges, with every figure checkable on-chain.
 import { useEffect, useState } from "react";
 
-import { MARK, Rosette, type Ring } from "../Rosette";
-import { LivePill, REPO, SiteFooter, SiteNav } from "../site/Site";
+import { GuillocheBand, MARK, Rosette, Stamp, type Ring } from "../Rosette";
+import { EXPLORER, FREEZE_TX, HOOK, LivePill, REPO, SLASH_TX, SiteFooter, SiteNav } from "../site/Site";
 import "../site/site.css";
 import "./landing.css";
-const EXPLORER = "https://sepolia.uniscan.xyz";
 
-// Recorded on Unichain Sepolia (epoch 4). The README's "Verify in 30 seconds" prints them from the chain.
-const HOOK = "0x2B0a19C35009a68D7fC47F4F9640775A89516AE0";
 const RECKLESS = "0x7D79F06b49acC46F45937b8bBc8ac9737d6b1F54";
-const FREEZE_TX = "0x20910687f6ca2e3304f8467ef57ae2229dd6409bbbab94168f80062bb74ea49b";
 const FREEZE_BLOCK = 69_293_930;
-const SLASH_TX = "0x61d4501bf40d342842ee2262e1d671ace42d15f789cf0921905e555f58b1ea95";
 const SLASH_BLOCK = 69_294_124;
 const REWARD_TX = "0x39943154b2f17a6e5aa3805b683e698a716f9548a0bf5aa0a85977bf22f09f54";
 const RECKLESS_BOND = 270_000;
 const RECKLESS_SLASH = 76_195.16;
 const CAREFUL_SLASH = 3_402.78;
-const REPAID = Math.round(CAREFUL_SLASH + RECKLESS_SLASH);
+const EPOCH4_REPAID = Math.round(CAREFUL_SLASH + RECKLESS_SLASH);
 
 // Rosettes, fixed so each is drawn once: the certificate's seal, and the large one turning behind the hero.
 const SEAL: Ring[] = [
@@ -44,29 +39,29 @@ export default function Landing() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      {/* The one black band: the nav, the hero and the ticker. Everything below is on white. */}
-      <div className="dark">
-        <div className="wrap">
-          <SiteNav
-            action={
-              <a className="button button--small" href="/app">
-                Open the vault
-              </a>
-            }
-          />
-        </div>
+      <Ticker />
+      <div className="wrap">
+        <SiteNav
+          action={
+            <a className="button button--small" href="/app">
+              Open the vault
+            </a>
+          }
+        />
       </div>
       <main id="main">
-        <div className="dark">
+        <div className="hero-wrap">
           <div className="wrap">
             <Hero />
           </div>
-          <Ticker />
         </div>
+        <GuillocheBand />
         <div className="wrap">
-          <Stats />
           <Problem />
           <Steps />
+        </div>
+        <Safeguards />
+        <div className="wrap">
           <Compare />
           <Audiences />
           <Evidence />
@@ -74,8 +69,44 @@ export default function Landing() {
           <Closing />
         </div>
       </main>
+      <GuillocheBand className="ribbon--foot" />
       <div className="wrap">
         <SiteFooter />
+      </div>
+    </div>
+  );
+}
+
+const TICKER = [
+  "157 Foundry tests passing",
+  "11 invariants held over 128,000 random calls",
+  "98% branch coverage",
+  "Slither: 70 findings, every one explained",
+  `$${whole(EPOCH4_REPAID)} repaid from bonds in one settlement`,
+  "Breaker trips at 5% behind",
+  "No keeper: scoring runs inside the swap",
+  "161,771 gas per swap",
+  "Live on Unichain Sepolia",
+  "Built on Uniswap v4",
+];
+
+/** The stats, rolling along the top of the page. A second copy makes the loop seamless; screen readers hear one. */
+function Ticker() {
+  const row = (copy: boolean) => (
+    <ul className="ticker-row" aria-hidden={copy || undefined}>
+      {TICKER.map((t) => (
+        <li key={t}>
+          <Rosette size={13} rings={MARK} />
+          {t}
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="ticker" role="region" aria-label="Surety in numbers">
+      <div className="ticker-track">
+        {row(false)}
+        {row(true)}
       </div>
     </div>
   );
@@ -86,7 +117,9 @@ function Hero() {
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-copy">
         <LivePill>Live on Unichain Sepolia, built for the Uniswap Hook Incubator</LivePill>
-        <h1 id="hero-title">The first LP manager who pays you back when they lose.</h1>
+        <h1 id="hero-title">
+          The first LP manager who <em>pays you back</em> when they lose.
+        </h1>
         <p className="hero-sub">
           LP managers get paid whether they make you money or not. Surety changes the deal. Every manager puts up a bond
           before touching your liquidity, and if they fall behind a plain full-range position, their bond covers the
@@ -96,14 +129,38 @@ function Hero() {
           <a className="button" href="/app">
             Open the live vault
           </a>
-          <a className="textlink" href={`${EXPLORER}/tx/${SLASH_TX}`}>
+          <a className="button button--ghost" href={`${EXPLORER}/tx/${SLASH_TX}`}>
             See a real slash on-chain
           </a>
         </div>
+        <dl className="hero-stats">
+          <div>
+            <dt>Foundry tests passing</dt>
+            <dd>157</dd>
+          </div>
+          <div>
+            <dt>random actions per invariant run</dt>
+            <dd>128,000</dd>
+          </div>
+          <div>
+            <dt>repaid from bonds in epoch 4</dt>
+            <dd>${whole(EPOCH4_REPAID)}</dd>
+          </div>
+        </dl>
       </div>
       <div className="hero-art">
         <Rosette className="halo" size={720} rings={HALO} />
         <BondCertificate />
+        <EventPanel
+          className="float-card"
+          name="CuratorFrozen"
+          args={[
+            ["epochId", "4"],
+            ["curator", short(RECKLESS)],
+          ]}
+          where={`The breaker, block ${whole(FREEZE_BLOCK)}`}
+          href={`${EXPLORER}/tx/${FREEZE_TX}`}
+        />
       </div>
     </section>
   );
@@ -115,9 +172,15 @@ function BondCertificate() {
   const shown = useCountDown(RECKLESS_BOND, left, 1800);
   const fill = shown / RECKLESS_BOND;
   return (
-    <figure className="bond" aria-labelledby="bond-name">
+    <figure className="bond regal" aria-labelledby="bond-name">
       <Rosette className="bond-rosette" size={240} rings={SEAL} />
-      <p className="bond-kind">Curator bond</p>
+      <Stamp className="bond-stamp" ring="PAID TO DEPOSITORS • EPOCH 4 • SURETY •" word="PAID" />
+      <p className="bond-head">
+        <span className="bond-kind">Curator bond</span>
+        <span className="serial" aria-label="Serial: epoch 4, curator 0x7D79">
+          Nº E4-7D79
+        </span>
+      </p>
       <p className="bond-name" id="bond-name">
         Reckless
       </p>
@@ -146,6 +209,9 @@ function BondCertificate() {
           {amount(shown)} <span>mUSDC</span>
         </strong>
       </p>
+      <p className="microprint" aria-hidden="true">
+        {"SURETY BOND • THE MANAGER'S MONEY GOES FIRST • ".repeat(8)}
+      </p>
       <figcaption>
         Recorded on Unichain Sepolia in block {whole(SLASH_BLOCK)}.{" "}
         <a href={`${EXPLORER}/tx/${SLASH_TX}`}>View the transaction</a>
@@ -154,64 +220,16 @@ function BondCertificate() {
   );
 }
 
-const TICKER = [
-  "157 Foundry tests passing",
-  "11 invariants held over 128,000 random calls",
-  "98% branch coverage",
-  "Slither: 70 findings, every one explained",
-  `$${whole(REPAID)} repaid from bonds on testnet`,
-  "Breaker trips at 5% behind",
-  "No keeper: scoring runs inside the swap",
-  "161,771 gas per swap",
-  "Live on Unichain Sepolia",
-  "Built on Uniswap v4",
-];
-
-/** The stats, rolling. A second copy follows the first so the loop is seamless; screen readers hear it once. */
-function Ticker() {
-  const row = (copy: boolean) => (
-    <ul className="ticker-row" aria-hidden={copy || undefined}>
-      {TICKER.map((t) => (
-        <li key={t}>
-          <Rosette size={14} rings={MARK} />
-          {t}
-        </li>
-      ))}
-    </ul>
-  );
-  return (
-    <div className="ticker" role="region" aria-label="Surety in numbers">
-      <div className="ticker-track">
-        {row(false)}
-        {row(true)}
-      </div>
-    </div>
-  );
-}
-
-function Stats() {
-  const stats = [
-    { n: "157", text: "Foundry tests passing, fuzz and invariant runs included" },
-    { n: "128,000", text: "random actions every invariant run survives" },
-    { n: `$${whole(REPAID)}`, text: "paid back from curator bonds on testnet" },
-    { n: "0", text: "keepers needed: the swap does the scoring" },
-  ];
-  return (
-    <section className="stats" aria-label="Key figures">
-      {stats.map((s) => (
-        <p key={s.n}>
-          <strong>{s.n}</strong>
-          {s.text}
-        </p>
-      ))}
-    </section>
-  );
-}
-
 function Problem() {
   return (
     <section className="band problem" aria-labelledby="problem-title">
-      <h2 id="problem-title">Your LP manager gets paid either way.</h2>
+      <div>
+        <p className="eyebrow">
+          <span className="clause">Clause I</span>
+          The problem
+        </p>
+        <h2 id="problem-title">Your LP manager gets paid either way.</h2>
+      </div>
       <div className="prose">
         <p>
           Hand your liquidity to a managed vault and you pay for the management whether it works or not. When the range
@@ -282,7 +300,11 @@ const STEPS: Step[] = [
 function Steps() {
   return (
     <section className="band" id="how" aria-labelledby="how-title">
-      <h2 id="how-title">How it works</h2>
+      <p className="eyebrow">
+          <span className="clause">Clause II</span>
+          How it works
+        </p>
+      <h2 id="how-title">Four steps, every one of them on-chain.</h2>
       <ol className="steps">
         {STEPS.map((s, i) => (
           <li key={s.title} className={`step step--${i + 1}`}>
@@ -297,18 +319,14 @@ function Steps() {
           </li>
         ))}
       </ol>
-      <p className="aside">
-        Scoring runs inside the first swap after an epoch ends, so there's no keeper to trust or pay. Anyone can call
-        settle to move capital between curators, and is paid for it from slashed bonds.
-      </p>
     </section>
   );
 }
 
 /** A real event the hook emitted on testnet, laid out the way a block explorer decodes it. */
-function EventPanel({ name, args, where, href }: NonNullable<Step["event"]>) {
+function EventPanel({ name, args, where, href, className }: NonNullable<Step["event"]> & { className?: string }) {
   return (
-    <figure className="event regal">
+    <figure className={`event regal ${className ?? ""}`}>
       <pre>
         <code>
           <span className="event-name">event {name}</span>(
@@ -327,6 +345,55 @@ function EventPanel({ name, args, where, href }: NonNullable<Step["event"]>) {
   );
 }
 
+const SAFEGUARDS = [
+  {
+    title: "Freeze, never slash on a spike",
+    text: "A price pushed for a block can only freeze a curator. Slashes are scored once per epoch, at the epoch-long average price.",
+  },
+  {
+    title: "No keeper",
+    text: "Scoring runs inside the first swap after an epoch ends. Anyone can call settle to move capital, and is paid for it from slashed bonds.",
+  },
+  {
+    title: "A thin pool can't inflate the benchmark",
+    text: "No swap adds more to the benchmark's fees than it would in a pool as deep as the whole vault, and the pool refuses donations.",
+  },
+  {
+    title: "Settlement never swaps",
+    text: "Capital only goes back into the pool when the price is close to its short-term average, so nobody can steer where it lands.",
+  },
+];
+
+/** The page's one black section: why the score holds up. */
+function Safeguards() {
+  return (
+    <section className="dark safeguards" aria-labelledby="safeguards-title">
+      <GuillocheBand className="ribbon--top" />
+      <Rosette className="safeguards-seal" size={560} rings={HALO} />
+      <div className="wrap">
+        <p className="eyebrow">
+          <span className="clause">Clause III</span>
+          Why it holds up
+        </p>
+        <h2 id="safeguards-title">Built so the score can't be gamed.</h2>
+        <p className="lead">
+          A bond only protects you if the scoring is fair. Every rule below is enforced by the hook and covered by the
+          test suite, including the attacks we found and closed.
+        </p>
+        <div className="guards">
+          {SAFEGUARDS.map((g) => (
+            <div key={g.title} className="guard">
+              <h3>{g.title}</h3>
+              <p>{g.text}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+      <GuillocheBand className="ribbon--bottom" />
+    </section>
+  );
+}
+
 const ROWS = [
   ["When the manager underperforms", "Depositors take the whole loss.", "The shortfall is paid from the manager's bond, up to its size."],
   ["How the manager is paid", "A cut of the fees, win or lose.", "20% of the gain, only when it beats a passive full-range position."],
@@ -337,7 +404,11 @@ const ROWS = [
 function Compare() {
   return (
     <section className="band" aria-labelledby="compare-title">
-      <h2 id="compare-title">What changes for depositors</h2>
+      <p className="eyebrow">
+          <span className="clause">Clause IV</span>
+          For depositors
+        </p>
+      <h2 id="compare-title">What changes when the manager has a bond.</h2>
       <table className="compare">
         <thead>
           <tr>
@@ -367,7 +438,11 @@ function Compare() {
 function Audiences() {
   return (
     <section className="band audiences" aria-labelledby="who-title">
-      <h2 id="who-title">Who it's for</h2>
+      <p className="eyebrow">
+          <span className="clause">Clause V</span>
+          Who it's for
+        </p>
+      <h2 id="who-title">One deal, three sides of the pool.</h2>
       <div className="trio">
         <div>
           <h3>Depositors</h3>
@@ -401,6 +476,10 @@ function Evidence() {
   ];
   return (
     <section className="band" id="evidence" aria-labelledby="evidence-title">
+      <p className="eyebrow">
+          <span className="clause">Clause VI</span>
+          Live on testnet
+        </p>
       <h2 id="evidence-title">Don't trust us. Check every number.</h2>
       <p className="lead">
         It's all on-chain or in the repo. The README's{" "}
@@ -449,7 +528,11 @@ const QUESTIONS = [
 function Faq() {
   return (
     <section className="band" aria-labelledby="faq-title">
-      <h2 id="faq-title">Questions</h2>
+      <p className="eyebrow">
+          <span className="clause">Clause VII</span>
+          Questions
+        </p>
+      <h2 id="faq-title">What people ask first.</h2>
       <div className="faq">
         {QUESTIONS.map(({ q, a }) => (
           <details key={q}>
@@ -467,10 +550,16 @@ function Closing() {
     <section className="closing regal" aria-labelledby="closing-title">
       <Rosette className="closing-seal" size={460} rings={SEAL} />
       <h2 id="closing-title">The manager's money goes first.</h2>
-      <a className="button" href="/app">
-        Open the live vault
-      </a>
-      <p>
+      <p className="closing-sub">Deposit test tokens, watch the curators compete, and see who pays when they fall behind.</p>
+      <div className="actions">
+        <a className="button" href="/app">
+          Open the live vault
+        </a>
+        <a className="button button--ghost" href={REPO}>
+          Read the code
+        </a>
+      </div>
+      <p className="closing-note">
         Test tokens on Unichain Sepolia, no real funds. To run it locally instead: <code>node script/demo.ts</code>
       </p>
     </section>
