@@ -52,7 +52,10 @@ describe.runIf(import.meta.env.MODE === "live")("against a local chain", () => {
 
   it("builds a view from the snapshot and the event history", async () => {
     const s = await readPool(client, d);
-    const history = await createHistory(client, d, s.poolId).sync();
+    const store = createHistory(client, d);
+    await store.sync(s.poolId);
+    const history = await store.loaded();
+    expect(history.complete).toBe(true);
     expect(history.ticks.length).toBeGreaterThan(0);
     const view = buildView(s, history, d, s.blockTime);
     expect(view.price).toBeGreaterThan(1000);

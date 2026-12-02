@@ -41,8 +41,10 @@ export function BehindMeter({ behind, frozen }: { behind: number | null; frozen:
 
 /** The bond left, against the bond posted. The last slash shows as a red band above it. */
 export function BondMeter({ curator: c }: { curator: CuratorView }) {
-  const left = c.bondStart > 0 ? c.bond / c.bondStart : 0;
-  const slashed = c.bondStart > 0 ? Math.min(c.lastSlash, c.bondStart - c.bond) / c.bondStart : 0;
+  const start = c.bondStart ?? c.bond; // until the registration has been read, the bond is all that's known
+  const left = start > 0 ? c.bond / start : 0;
+  const slashed = start > 0 ? Math.min(c.lastSlash, start - c.bond) / start : 0;
+  const of = c.bondStart === null ? "" : ` of ${amount(Number(c.bondStart.toFixed(2)))}`;
   // Counts in the bond's own token, so only a slash moves it down, never a price change.
   const [shown, moving] = useCountTo(c.bond);
   const dropping = moving && shown > c.bond;
@@ -53,9 +55,9 @@ export function BondMeter({ curator: c }: { curator: CuratorView }) {
         role="meter"
         aria-label="Bond left"
         aria-valuemin={0}
-        aria-valuemax={c.bondStart}
+        aria-valuemax={start}
         aria-valuenow={c.bond}
-        aria-valuetext={`${amount(c.bond)} of ${amount(c.bondStart)} ${c.bondSymbol} bond left`}
+        aria-valuetext={`${amount(c.bond)}${of} ${c.bondSymbol} bond left`}
       >
         <div className="meter-fill" style={{ height: `${left * 100}%` }} />
         {slashed > 0 && (
@@ -65,7 +67,8 @@ export function BondMeter({ curator: c }: { curator: CuratorView }) {
       <figcaption className="reading">
         <span className={`reading-value${dropping ? " reading-value--dropping" : ""}`}>{usd(shown * c.unitUsd)}</span>
         <span className="reading-label">
-          bond: {amount(Number(shown.toFixed(2)))} of {amount(Number(c.bondStart.toFixed(2)))} {c.bondSymbol}
+          bond: {amount(Number(shown.toFixed(2)))}
+          {of} {c.bondSymbol}
         </span>
       </figcaption>
     </figure>

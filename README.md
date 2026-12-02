@@ -50,7 +50,7 @@ Deposit into the testnet vault with a fresh wallet, settle an epoch and see your
    ```bash
    cd frontend && npm install && VITE_CHAIN_ID=1301 npm run dev
    ```
-   Open http://localhost:5173. The first load reads the hook's whole history from the public RPC, 1,000 blocks at a time, so give it a minute or two.
+   Open http://localhost:5173. The pool shows within a few seconds. Its event history fills in over the next minutes, from the oldest and the newest blocks at once, because the public RPC answers log queries for at most 1,000 blocks each and limits how often.
 2. **Connect a browser wallet** such as MetaMask, then click **Switch to Unichain Sepolia** (chain 1301).
 3. **Get a little test ETH for gas.** The [Superchain Faucet](https://console.optimism.io/faucet) gives 0.01 ETH a day on Unichain Sepolia: sign in with an email and link GitHub. A deposit and a claim cost well under 0.001 ETH.
 4. **Click Get test tokens:** 1 mETH and 3,000 mUSDC from the faucet contract, once every 24 hours.

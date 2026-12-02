@@ -64,7 +64,11 @@ const event = (name: string, args: HookEvent["args"], time = 500, key = name + J
   time,
   key,
 });
-const history = (events: HookEvent[] = []): History => ({ events, ticks: [{ t: 0, tick: 80_067 }] });
+const history = (events: HookEvent[] = [], complete = true): History => ({
+  events,
+  ticks: [{ t: 0, tick: 80_067 }],
+  complete,
+});
 
 describe("how far behind", () => {
   it("is nothing without a slice, never negative, and matches the breaker's 5% line", () => {
@@ -125,6 +129,7 @@ describe("the event log", () => {
         { t: 0, tick: -80_067 },
         { t: 100, tick: -78_440 }, // later, cheaper
       ],
+      complete: true,
     };
     expect(feedOf(h, d, 1)[0].text).toContain("$3,000");
   });
@@ -152,6 +157,17 @@ describe("the dashboard view", () => {
     expect(v.price).toBeCloseTo(3000, -1);
     expect(v.ended).toBe(false);
     expect(buildView(snapshot(), h, D, 2_800).ended).toBe(true);
+  });
+
+  it("doesn't guess a bond's start while older events are still being read", () => {
+    const registered = event("CuratorRegistered", { curator: RECKLESS, bond: 9_000n * E18 });
+    const reading = buildView(snapshot(), history([registered], false), D, 1_000);
+    expect(reading.historyComplete).toBe(false);
+    expect(reading.curators[0].bondStart).toBeNull(); // careful's registration isn't among the events read so far
+    expect(reading.curators[1].bondStart).toBe(9_000);
+    const read = buildView(snapshot(), history([registered]), D, 1_000);
+    expect(read.historyComplete).toBe(true);
+    expect(read.curators[0].bondStart).toBe(18_000); // no registration in the whole history: the bond as it stands
   });
 
   it("orders the range in dollars whichever way round the tokens are", () => {

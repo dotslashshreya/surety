@@ -23,7 +23,8 @@ export interface CuratorView {
   share: number;
   /** The bond in its own token (token1), and what one unit is worth in dollars now. */
   bond: number;
-  bondStart: number;
+  /** The bond it registered with; null until the events that say so have been read. */
+  bondStart: number | null;
   bondSymbol: string;
   unitUsd: number;
   lastSlash: number; // bond units
@@ -55,6 +56,8 @@ export interface PoolView {
   anchorShare: number;
   curators: CuratorView[];
   feed: FeedItem[];
+  /** False while older events are still being read. */
+  historyComplete: boolean;
 }
 
 const toNumber = (x: bigint) => Number(x / 10n ** 12n) / 1e6;
@@ -186,7 +189,8 @@ export function buildView(s: Snapshot, history: History, d: Deployment, now: num
       valueUsd: inUsd(c.value),
       share: shareOf(c.value),
       bond: toNumber(c.bond),
-      bondStart: toNumber(registered > c.bond ? registered : c.bond + slash),
+      bondStart:
+        registered > 0n || history.complete ? toNumber(registered > c.bond ? registered : c.bond + slash) : null,
       bondSymbol: token1Symbol,
       unitUsd,
       lastSlash: toNumber(slash),
@@ -212,5 +216,6 @@ export function buildView(s: Snapshot, history: History, d: Deployment, now: num
     anchorShare: shareOf(s.anchorValue),
     curators,
     feed: feedOf(history, d, price),
+    historyComplete: history.complete,
   };
 }
