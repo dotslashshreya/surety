@@ -37,8 +37,7 @@ function Dashboard({ deployment: d }: { deployment: Deployment }) {
 
   const view = buildView(pool.data.snapshot, pool.data.history, d, pool.now);
   return (
-    <Shell>
-      <Header view={view} now={pool.now} />
+    <Shell header={<Header view={view} now={pool.now} />}>
       {pool.isError && (
         <p className="notice" role="status">
           The chain stopped answering. Showing the last reading.
@@ -54,12 +53,16 @@ function Dashboard({ deployment: d }: { deployment: Deployment }) {
   );
 }
 
-/** The site's nav and footer around the vault, as on the landing page. */
-function Shell({ children }: { children: React.ReactNode }) {
+/** The site's nav and footer around the vault, as on the landing page: the nav and the page header in the black
+ *  band, the panels on white. */
+function Shell({ header, children }: { header?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="site">
-      <div className="wrap">
-        <SiteNav action={<LivePill>{isLocal ? "Local Anvil chain" : `Live on ${chain.name}`}</LivePill>} />
+      <div className="dark">
+        <div className="wrap">
+          <SiteNav action={<LivePill>{isLocal ? "Local Anvil chain" : `Live on ${chain.name}`}</LivePill>} />
+          {header}
+        </div>
       </div>
       <div className="wrap app">{children}</div>
       <div className="wrap">
@@ -72,7 +75,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Shell>
-      <section className="instrument notice-panel" aria-live="polite">
+      <section className="instrument regal notice-panel" aria-live="polite">
         <h1>{title}</h1>
         <p>{children}</p>
       </section>

@@ -32,7 +32,7 @@ ul {
 .app {
   font-size: var(--step-0);
   line-height: 1.5;
-  padding-top: 24px;
+  padding-top: 40px;
   padding-bottom: 24px;
 }
 
@@ -43,7 +43,7 @@ ul {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 20px 40px;
   align-items: end;
-  padding-bottom: 32px;
+  padding: 24px 0 48px;
 }
 
 .masthead h1,
@@ -160,10 +160,9 @@ ul {
 
 /* ---------------------------------------------------------------- the instrument panel */
 
+/* The panels are regal cards (class "regal", site.css). */
 .instrument {
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  position: relative;
 }
 
 .notice-panel {
@@ -412,9 +411,13 @@ ul {
 /* ---------------------------------------------------------------- deposit */
 
 .deposit {
-  background: var(--surface);
+  background: var(--raised);
   border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 6px var(--raised),
+    inset 0 0 0 7px var(--gold-hair),
+    var(--card-shadow);
   padding: 20px;
   display: grid;
   gap: 10px;
@@ -463,9 +466,9 @@ ul {
 }
 
 .step--active .step-num {
-  background: var(--ice);
-  color: var(--sunk);
-  border-color: var(--ice);
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
 }
 
 .step--done .step-num {
@@ -536,17 +539,17 @@ ul {
 
 /* The same primary button as the landing page's. */
 .btn--primary {
-  background: var(--ice);
-  border-color: var(--ice);
-  color: var(--sunk);
+  background: var(--button);
+  border-color: var(--button);
+  color: var(--button-ink);
   font-weight: 750;
   font-stretch: 112%;
-  box-shadow: 0 8px 30px -10px rgb(94 193 236 / 0.55);
+  box-shadow: 0 8px 24px -12px rgb(15 26 36 / 0.45);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: #7fd0f2;
-  border-color: #7fd0f2;
+  background: var(--button-hover);
+  border-color: var(--button-hover);
 }
 
 .btn--warn {

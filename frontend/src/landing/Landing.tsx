@@ -44,20 +44,25 @@ export default function Landing() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <div className="wrap">
-        <SiteNav
-          action={
-            <a className="button button--small" href="/app">
-              Open the vault
-            </a>
-          }
-        />
+      {/* The one black band: the nav, the hero and the ticker. Everything below is on white. */}
+      <div className="dark">
+        <div className="wrap">
+          <SiteNav
+            action={
+              <a className="button button--small" href="/app">
+                Open the vault
+              </a>
+            }
+          />
+        </div>
       </div>
       <main id="main">
-        <div className="wrap">
-          <Hero />
+        <div className="dark">
+          <div className="wrap">
+            <Hero />
+          </div>
+          <Ticker />
         </div>
-        <Ticker />
         <div className="wrap">
           <Stats />
           <Problem />
@@ -303,7 +308,7 @@ function Steps() {
 /** A real event the hook emitted on testnet, laid out the way a block explorer decodes it. */
 function EventPanel({ name, args, where, href }: NonNullable<Step["event"]>) {
   return (
-    <figure className="event">
+    <figure className="event regal">
       <pre>
         <code>
           <span className="event-name">event {name}</span>(
@@ -459,7 +464,7 @@ function Faq() {
 
 function Closing() {
   return (
-    <section className="closing" aria-labelledby="closing-title">
+    <section className="closing regal" aria-labelledby="closing-title">
       <Rosette className="closing-seal" size={460} rings={SEAL} />
       <h2 id="closing-title">The manager's money goes first.</h2>
       <a className="button" href="/app">

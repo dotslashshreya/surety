@@ -1,26 +1,74 @@
 /* Surety's shared design system: the landing page and the vault both load this first.
-   Always dark: the guilloche line work is lit in ice blue, like the engraving on a banknote. One family, Archivo,
-   across its width axis: wide and heavy for headlines, condensed for figures. Colour carries meaning: red is money
-   paid to depositors, amber the breaker, ice a frozen slice or the brand's line work, green live. */
+   White pages with one black band at the top (the nav and the hero, or the vault's header), for contrast. In the
+   black band the guilloche line work is lit in ice blue, like the engraving on a banknote; on white it is printed
+   in antique gold, and cards carry a fine inset gold rule like a certificate. One family, Archivo, across its width
+   axis: wide and heavy for headlines, condensed for figures. Colour carries meaning: red is money paid to
+   depositors, amber the breaker, ice a frozen slice, green live. */
 
 :root {
-  --bg: #11181f;
+  --bg: #ffffff;
+  --raised: #ffffff;
+  --sunk: #f3f5f7;
+  --line: #e2e7eb;
+  --line-strong: #c8d1d8;
+  --ink: #0f1a24;
+  --ink-2: #55626e;
+  --accent: #1f5878; /* accent text and links: engraving blue */
+  --ornament: #ad8a43; /* rules and seals: antique gold */
+  --gold-hair: rgb(173 138 67 / 0.55);
+  --ice: #2d9ccf;
+  --ice-soft: #cdeaf6;
+  --ice-glow: rgb(45 156 207 / 0.12);
+  --red: #c2283a;
+  --amber: #b97800;
+  --good: #2c7a55;
+  --button: #0f1a24;
+  --button-ink: #ffffff;
+  --button-hover: #23313e;
+  --card-shadow: 0 24px 50px -30px rgb(15 26 36 / 0.35);
+  --radius: 8px;
+  --gutter: 24px;
+
+  color-scheme: light;
+}
+
+/* The one black band. Everything inside reads these instead. */
+.dark {
+  --bg: #0e151b;
   --raised: #18212a;
-  --sunk: #0c1217;
+  --sunk: #0a1015;
   --line: #2a3742;
   --line-strong: #3a4b58;
   --ink: #e6ecf0;
   --ink-2: #9cabb7;
+  --accent: #5ec1ec;
+  --ornament: #5ec1ec;
+  --gold-hair: rgb(201 169 97 / 0.55);
   --ice: #5ec1ec;
   --ice-soft: #1e4558;
   --ice-glow: rgb(94 193 236 / 0.16);
   --red: #ee5d70;
   --amber: #e2a73d;
   --good: #5dbb8c;
-  --radius: 8px;
-  --gutter: 24px;
+  --button: #5ec1ec;
+  --button-ink: #0a1015;
+  --button-hover: #7fd0f2;
+  --card-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.7);
 
   color-scheme: dark;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* A card in the certificate style: a fine gold rule inset from the edge. */
+.regal {
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 6px var(--raised),
+    inset 0 0 0 7px var(--gold-hair),
+    var(--card-shadow);
 }
 
 * {
@@ -60,7 +108,7 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 3px solid var(--ice);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
   border-radius: 2px;
 }
@@ -121,7 +169,7 @@ pre {
 }
 
 .brandmark .rosette {
-  color: var(--ice);
+  color: var(--ornament);
 }
 
 .brandmark span {
@@ -172,20 +220,28 @@ pre {
 
 .button {
   display: inline-block;
-  background: var(--ice);
-  color: var(--sunk);
+  background: var(--button);
+  color: var(--button-ink);
   padding: 15px 26px;
   border-radius: var(--radius);
   font-weight: 750;
   font-stretch: 112%;
   text-decoration: none;
   line-height: 1.2;
-  box-shadow: 0 0 0 1px rgb(94 193 236 / 0.5), 0 10px 40px -10px rgb(94 193 236 / 0.55);
+  box-shadow: 0 10px 30px -12px rgb(15 26 36 / 0.45);
   transition: background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .button:hover {
-  background: #7fd0f2;
+  background: var(--button-hover);
+}
+
+/* In the black band the button glows. */
+.dark .button {
+  box-shadow: 0 0 0 1px rgb(94 193 236 / 0.5), 0 10px 40px -10px rgb(94 193 236 / 0.55);
+}
+
+.dark .button:hover {
   box-shadow: 0 0 0 1px rgb(94 193 236 / 0.7), 0 12px 48px -8px rgb(94 193 236 / 0.7);
 }
 

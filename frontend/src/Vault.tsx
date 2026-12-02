@@ -1,5 +1,5 @@
 // The vault dashboard with its wallet and chain providers. Loaded only at /app, so the landing page stays light.
-import { darkTheme, RainbowKitProvider } from "@rainbow-me/rainbowkit";
+import { lightTheme, RainbowKitProvider } from "@rainbow-me/rainbowkit";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
 
@@ -10,8 +10,8 @@ import "./site/site.css";
 import "./styles.css";
 
 const queries = new QueryClient();
-// The wallet modal in the site's own dark colours.
-const theme = darkTheme({ accentColor: "#5ec1ec", accentColorForeground: "#0c1217", borderRadius: "medium" });
+// The wallet modal in the site's own colours.
+const theme = lightTheme({ accentColor: "#0f1a24", accentColorForeground: "#ffffff", borderRadius: "medium" });
 
 export default function Vault() {
   return (

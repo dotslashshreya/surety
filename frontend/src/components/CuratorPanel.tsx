@@ -53,7 +53,7 @@ function Bay({ c }: { c: CuratorView }) {
 
 export function CuratorPanel({ view }: { view: PoolView }) {
   return (
-    <section className="instrument" aria-labelledby="curators-title">
+    <section className="instrument regal" aria-labelledby="curators-title">
       <header className="instrument-head">
         <h2 id="curators-title">Curators</h2>
         <p>
